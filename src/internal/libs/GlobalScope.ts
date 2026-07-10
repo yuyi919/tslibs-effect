@@ -1,4 +1,5 @@
 import { pureMemoize } from "@yuyi919/shared-proto/Functions";
+import { Exit } from "effect";
 import * as Context from "../../core/context.js";
 import * as Eff from "../../core/effect.js";
 import * as Layer from "../../core/layer.js";
@@ -15,14 +16,14 @@ export class GlobalScope extends Eff.Service<GlobalScope>()(
         executionStrategy: "sequential" | "parallel" = _defaultExecutionStrategy
       ) =>
         Eff.gen(function* () {
-          yield* Eff.logDebug("GlobalScope initial");
+          yield* Eff.logDebug("[GlobalScope] initial");
           const memoize: Layer.MemoMap = GlobalScope._memoMap; //(GlobalScope._mempmap ??= yield* Eff.Layer.makeMemoMap);
           const scope = yield* Scope.make(
             executionStrategy
           ) as Eff.T<Scope.Scope>;
           yield* Scope.addFinalizer(
             scope,
-            Eff.logDebug("GlobalScope addFinalizer")
+            Eff.logDebug("[GlobalScope] finalize")
           );
 
           return {
@@ -65,6 +66,24 @@ export class GlobalScope extends Eff.Service<GlobalScope>()(
     eff: Eff.T<A, E, R>
   ): Eff.Effect<A, E, GlobalScope | Exclude<R, Scope.Scope>> =>
     Eff.provide(eff, this.AliveScoped);
+
+  /**
+   * 将`Scope`提升到`GlobalScope`
+   */
+  static effectAlive<X, E, R>(
+    effect: Eff.T<X, E, R>
+  ): Layer.t<never, E, GlobalScope | Exclude<R, Scope.Scope>> {
+    return effect.pipe(GlobalScope.scoped, Layer.effectDiscard);
+  }
+
+  @Memoize
+  static get launchLive() {
+    return Layer.effectDiscard(
+      Eff.acquireRelease(GlobalScope, (_) =>
+        Scope.close(_.get, Exit.succeed(0))
+      )
+    );
+  }
 
   /** @internal */
   static launch = <RIn, E, ROut>(
