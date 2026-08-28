@@ -1,54 +1,62 @@
-// import { Deferred, Effect, MutableHashMap, Option, pipe } from "effect";
-// import { Equivalence } from "effect/Equivalence";
-// import * as core from "effect/Effect";
+import { Cache, Exit, SynchronizedRef } from "effect";
+import * as core from "effect/Effect";
+import { type Equivalence } from "effect/Equivalence";
+import { identity } from "effect/Function";
+import { Effect } from "../../effect-next.js";
+import * as Option from "../option.js";
 
-// /** @internal */
-// export const cachedFunction = <A, B, E, R>(
-//   f: (a: A) => Effect.Effect<B, E, R>,
-//   eq?: Equivalence<A>
-// ): Effect.Effect<(a: A) => Effect.Effect<B, E, R>> => {
-//   return pipe(
-//     core.sync(() =>
-//       MutableHashMap.empty<
-//         Key<A>,
-//         Deferred.Deferred<readonly [FiberRefsPatch.FiberRefsPatch, B], E>
-//       >()
-//     ),
-//     core.flatMap(makeSynchronized),
-//     core.map(
-//       (ref) => (a: A) =>
-//         pipe(
-//           ref.modifyEffect((map) => {
-//             const result = pipe(map, MutableHashMap.get(new Key(a, eq)));
-//             if (Option.isNone(result)) {
-//               return pipe(
-//                 core.deferredMake<
-//                   readonly [FiberRefsPatch.FiberRefsPatch, B],
-//                   E
-//                 >(),
-//                 core.tap((deferred) =>
-//                   pipe(
-//                     effect.diffFiberRefs(f(a)),
-//                     core.intoDeferred(deferred),
-//                     fiberRuntime.fork
-//                   )
-//                 ),
-//                 core.map(
-//                   (deferred) =>
-//                     [
-//                       deferred,
-//                       pipe(map, MutableHashMap.set(new Key(a, eq), deferred)),
-//                     ] as const
-//                 )
-//               );
-//             }
-//             return core.succeed([result.value, map] as const);
-//           }),
-//           core.flatMap(core.deferredAwait),
-//           core.flatMap(([patch, b]) =>
-//             pipe(effect.patchFiberRefs(patch), core.as(b))
-//           )
-//         )
-//     )
-//   );
-// };
+/**
+ *
+ * @param f
+ * @param eq
+ * @returns
+ * @since 2.0.0
+ * @category Caching
+ */
+export const cachedFunction = <A, B, E, R>(
+  f: (a: A) => Effect<B, E, R>,
+  eq?: Equivalence<A>
+): Effect<(a: A) => Effect<B, E, R>> => {
+  return core.gen(function* () {
+    const cache = yield* Cache.make({
+      lookup: f,
+      capacity: eq ? 1 : Infinity,
+      requireServicesAt: "lookup",
+    });
+    const equals = eq;
+    if (equals) {
+      const none = Option.none<{ key: A; a: B }>();
+      type CH = Option.Option<{ key: A; a: B }>;
+      type CE = [Exit.Exit<B, E>, CH];
+      const kv: SynchronizedRef.SynchronizedRef<CH> =
+        yield* SynchronizedRef.make(none);
+      return (key) =>
+        core.gen(function* () {
+          const called = yield* SynchronizedRef.modifyEffect(kv, (called) =>
+            core.gen(function* () {
+              if (Option.isNone(called) || !equals(called.value.key, key)) {
+                return yield* Cache.get(cache, key).pipe(
+                  core.matchCause({
+                    onSuccess: (a) =>
+                      identity<CE>([
+                        Exit.succeed(a),
+                        Option.isSome(called) && a !== called.value
+                          ? called
+                          : Option.some({ key, a }),
+                      ]),
+                    onFailure: (cause) =>
+                      identity<CE>([Exit.failCause(cause), none]),
+                  })
+                );
+              }
+              return [Exit.succeed(called.value.a), called];
+            })
+          );
+          return Exit.isFailure(called)
+            ? yield* core.failCause(called.cause)
+            : called.value;
+        });
+    }
+    return (a) => Cache.get(cache, a);
+  });
+};

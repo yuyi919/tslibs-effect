@@ -4,6 +4,7 @@ import { Effect, Option } from "effect";
 import type { MemoMap } from "effect/Layer";
 import * as Layer from "effect/Layer";
 import type { Scope } from "effect/Scope";
+import { LayerExt } from "../Layer.js";
 import { deepAssign } from "./_helper.js";
 import * as Context from "./context.js";
 
@@ -139,8 +140,8 @@ export class ComputeLayer<Shape, Out, E, R> {
     compute: (input: Shape) => ToShape
   ) {
     const newLayer = Layer.flatMap(this.#ctx, (ctx) => {
-      const t = Context.getUnsafe(ctx, this.tag);
-      return Layer.succeedContext(Context.make(tag, compute(t)));
+      const t = Context.get(ctx, this.tag);
+      return Layer.sync(tag, () => compute(t));
     });
     return new ComputeLayer<Shape, ToId, E, R>(this.tag, newLayer);
   }
@@ -149,7 +150,7 @@ export class ComputeLayer<Shape, Out, E, R> {
     compute: (input: Shape) => Layer.Layer<ToId, E2, R2>
   ) {
     const newLayer = Layer.flatMap(this.#ctx, (ctx) => {
-      const t = Context.getUnsafe(ctx, this.tag);
+      const t = Context.get(ctx, this.tag);
       return compute(t);
     });
     return new ComputeLayer(this.tag, newLayer);
@@ -158,8 +159,8 @@ export class ComputeLayer<Shape, Out, E, R> {
   merge<ToShape, E2, R2>(
     compute: (input: Shape) => Layer.Layer<ToShape, E2, R2>
   ) {
-    const newLayer = Layer.flatMap(this.#ctx, (ctx) => {
-      const t = Context.getUnsafe(ctx, this.tag);
+    const newLayer = Layer.flatMap(LayerExt.context<R>(), (ctx) => {
+      const t = Context.get(ctx, this.tag);
       return compute(t);
     });
     return new ComputeLayer(this.tag, Layer.merge(this.#ctx, newLayer));
@@ -169,9 +170,9 @@ export class ComputeLayer<Shape, Out, E, R> {
     tag: Context.Service<ToId, ToShape>,
     compute: (input: Shape) => ToShape
   ) {
-    const newLayer = Layer.flatMap(this.#ctx, (ctx) => {
-      const t = Context.getUnsafe(ctx, this.tag);
-      return Layer.succeedContext(Context.make(tag, compute(t)));
+    const newLayer = Layer.flatMap(LayerExt.context<R>(), (ctx) => {
+      const t = Context.get(ctx, this.tag);
+      return Layer.sync(tag, () => compute(t));
     });
     return new ComputeLayer(this.tag, Layer.merge(this.#ctx, newLayer));
   }
@@ -180,8 +181,8 @@ export class ComputeLayer<Shape, Out, E, R> {
     tag: Context.Service<ToId, ToShape>,
     compute: (input: Shape) => Effect.Effect<ToShape, E2, R2>
   ) {
-    const newLayer = Layer.flatMap(this.#ctx, (ctx) => {
-      const t = Context.getUnsafe(ctx, this.tag);
+    const newLayer = Layer.flatMap(LayerExt.context<R>(), (ctx) => {
+      const t = Context.get(ctx, this.tag);
       return Layer.effectContext(
         compute(t).pipe(Effect.mapEager((a) => Context.make(tag, a)))
       );
@@ -199,5 +200,5 @@ export class ComputeLayer<Shape, Out, E, R> {
 }
 
 export function makeCompute<Id, Shape>(tag: Context.Service<Id, Shape>) {
-  return new ComputeLayer<Shape, Id, never, Id>(tag, context<Id>() as any);
+  return new ComputeLayer<Shape, Id, never, Id>(tag, context<Id>());
 }

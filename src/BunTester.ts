@@ -166,13 +166,12 @@ const makeTester = <R>(
       return it(
         name,
         (ctx) =>
-          // @ts-expect-error
           FC.assert(
             // @ts-expect-error
             FC.asyncProperty(...arbs, (...as) =>
               run(ctx, [as as any, {}], self)
             ),
-            isObject(timeout) ? timeout?.fastCheck : {}
+            isObject(timeout) ? (timeout?.fastCheck as {}) : {}
           ),
         testOptions(timeout)
       );
@@ -195,13 +194,12 @@ const makeTester = <R>(
     return it(
       name,
       (ctx) =>
-        // @ts-expect-error
         FC.assert(
           FC.asyncProperty(arbs, (...as) =>
             // @ts-expect-error
             run(ctx, [as[0] as any, ctx], self)
           ),
-          isObject(timeout) ? timeout?.fastCheck : {}
+          isObject(timeout) ? (timeout?.fastCheck as {}) : {}
         ),
       testOptions(timeout)
     );
@@ -375,12 +373,11 @@ export const prop: BunTester.Methods["prop"] = (
     return bunTest.it(
       name,
       (_) =>
-        // @ts-expect-error
         FC.assert(
           FC.property(...(arbs as NonEmptyArray<FC.Arbitrary<any>>), (...as) =>
             self(as as any, {})
           ),
-          isObject(timeout) ? timeout?.fastCheck : {}
+          isObject(timeout) ? (timeout?.fastCheck as {}) : {}
         ),
       testOptions(timeout)
     );

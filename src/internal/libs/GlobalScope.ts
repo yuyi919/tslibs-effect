@@ -3,11 +3,12 @@ import { Exit } from "effect";
 import * as Context from "../../core/context.js";
 import * as Eff from "../../core/effect.js";
 import * as Layer from "../../core/layer.js";
+import { Service } from "../../core/mock/Effect.js";
 import * as Scope from "../../Scope.js";
 import { Memoize } from "../utils/decorators/index.js";
 
 const _defaultExecutionStrategy: "sequential" | "parallel" = "sequential";
-export class GlobalScope extends Eff.Service<GlobalScope>()(
+export class GlobalScope extends Service<GlobalScope>()(
   "~/tslibs/GlobalScope",
   {
     accessors: true,

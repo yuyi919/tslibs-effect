@@ -69,12 +69,14 @@ const make = /*@__PURE__*/ Effect.gen(function* () {
       Effect.withSpan("FsUtils.copyIfExists", { attributes: { from, to } })
     );
 
-  const mkdirCached_ = yield* Effect.cachedFunction((path: string) =>
-    fs
-      .makeDirectory(path, { recursive: true })
-      .pipe(Effect.withSpan("FsUtils.mkdirCached", { attributes: { path } }))
+  const mkdirCached = yield* Effect.cachedFunction((path: string) =>
+    ((path) =>
+      fs
+        .makeDirectory(path, { recursive: true })
+        .pipe(
+          Effect.withSpan("FsUtils.mkdirCached", { attributes: { path } })
+        ))(path_.resolve(path))
   );
-  const mkdirCached = (path: string) => mkdirCached_(path_.resolve(path));
 
   const copyGlobCached = (baseDir: string, pattern: string, to: string) =>
     globFiles(path_.join(baseDir, pattern)).pipe(

@@ -20,7 +20,7 @@ import { handleBadArgument, handleErrnoException } from "./internal/utils.js";
 import { BackendPlatformProvider } from "./Platform.js";
 
 export function makeOfficialFileSystem(cwd?: string) {
-  const makeFileSystem = Effect.flatMap(
+  return Effect.flatMap(
     Effect.all({
       backend: Effect.serviceOption(FileSystem.WatchBackend),
       platform: BackendPlatformProvider.pipe(
@@ -30,7 +30,7 @@ export function makeOfficialFileSystem(cwd?: string) {
       currentWorkingDir: CurrentWorkingDirectory,
     }),
     Effect.fnUntraced(function* ({
-      platform: { Os: OS, fs: NFS },
+      platform: { os: OS, fs: NFS },
       path,
       currentWorkingDir,
       backend,
@@ -160,10 +160,8 @@ export function makeOfficialFileSystem(cwd?: string) {
               typeof options?.directory === "string"
                 ? resolve(options.directory)
                 : OS.tmpdir();
-            // 确保目录路径以分隔符结尾
-            directory = path.join(directory, ".");
             return nodeMkdtemp(
-              prefix ? path.join(directory, prefix) : directory + "/"
+              prefix ? path.resolve(directory, prefix) : directory + "/"
             );
           });
       };
@@ -816,13 +814,6 @@ export function makeOfficialFileSystem(cwd?: string) {
       });
     })
   );
-
-  /**
-   * @since 1.0.0
-   * @category Layers
-   */
-  const layer = Layer.effect(FileSystem.FileSystem, makeFileSystem);
-  return layer;
 }
 
 export * from "./internal/utils.js";

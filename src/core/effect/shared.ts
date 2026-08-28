@@ -1,6 +1,6 @@
 import { identity } from "@yuyi919/shared-proto/Functions";
 import { isFn, isStr } from "@yuyi919/shared-proto/JsTypes";
-import { DateTime, Scope, type Types } from "effect";
+import { DateTime, Exit, Scope, type Types } from "effect";
 import * as Effect from "effect/Effect";
 import {
   constFalse,
@@ -739,11 +739,37 @@ export function withBatchHandle<
 export function fromAbortSignal<Reason = any>(
   abortSignal: AbortSignal
 ): Effect.Effect<Reason> {
-  return Effect.callback<Reason>((resolve) =>
-    abortSignal.addEventListener("abort", () =>
-      resolve(Effect.succeed(abortSignal.reason as Reason))
-    )
-  );
+  return Effect.callback<Reason>((resolve) => {
+    const handle = () => resolve(Effect.succeed(abortSignal.reason as Reason));
+    abortSignal.addEventListener("abort", handle, { once: true });
+    return Effect.sync(() => handle());
+  });
+}
+
+export function makeAbortController<Reason = void>() {
+  return Effect.gen(function* () {
+    const internalScope = yield* Scope.make();
+    const signal = yield* Effect.abortSignal.pipe(Scope.provide(internalScope));
+    yield* Effect.option(Scope.Scope).pipe(
+      Effect.map(
+        Option.map((outerScope) =>
+          Scope.addFinalizerExit(outerScope, (exit) =>
+            Scope.close(internalScope, exit)
+          )
+        )
+      )
+    );
+    return {
+      signal,
+      scope: internalScope,
+      abort(reason: Reason) {
+        if (!signal.aborted) {
+          return Scope.close(internalScope, Exit.succeed(reason));
+        }
+        return Effect.void;
+      },
+    };
+  });
 }
 
 export function fromOptionOrElse<A, A2, E>(
@@ -752,18 +778,36 @@ export function fromOptionOrElse<A, A2, E>(
 ): Effect.Effect<A | A2, E>;
 export function fromOptionOrElse<A>(
   option: Option.Option<A>
-): Effect.Effect<A, Cause.NoSuchElementException>;
+): Effect.Effect<A, Cause.NoSuchElementError>;
 export function fromOptionOrElse<A>(
   option: Option.Option<A>,
   orElse?: any
-): Effect.Effect<A, Cause.NoSuchElementException> {
+): Effect.Effect<A, Cause.NoSuchElementError> {
   return option.pipe(
     Option.match({
       onNone:
         orElse ??
-        (() => Effect.fail(new Cause.NoSuchElementException("Option is None"))),
+        (() => Effect.fail(new Cause.NoSuchElementError("Option is None"))),
       onSome: (a) => Effect.succeed(a),
     })
+  );
+}
+
+export function fromNullishOrElse<A, A2, E>(
+  value: A,
+  orElse: () => Effect.Effect<A2, E>
+): Effect.Effect<NonNullable<A> | A2, E>;
+export function fromNullishOrElse<A>(
+  value: A
+): Effect.Effect<NonNullable<A>, Cause.NoSuchElementError>;
+export function fromNullishOrElse<A>(
+  value: A,
+  orElse?: () => any
+): Effect.Effect<NonNullable<A>, Cause.NoSuchElementError> {
+  return Effect.orElseSucceed(
+    Effect.fromNullishOr(value),
+    orElse ??
+      (() => Effect.fail(new Cause.NoSuchElementError("Option is None")))
   );
 }
 

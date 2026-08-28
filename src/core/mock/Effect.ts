@@ -1,10 +1,10 @@
-import { pureMemoize } from "@yuyi919/shared-proto/Functions";
 import { isFn } from "@yuyi919/shared-proto/JsTypes";
-import { type Cause, Context, Fiber, type Scope } from "effect";
+import { type Cause, Context } from "effect";
+import type { Effect } from "effect/Effect";
 import * as core from "effect/Effect";
-import { type Effect, map, service } from "effect/Effect";
-import type { Equivalence } from "effect/Equivalence";
-import type { LazyArg } from "effect/Function";
+import { map, service } from "effect/Effect";
+import { type LazyArg } from "effect/Function";
+import type { Scope } from "effect/Scope";
 import type {
   Contravariant,
   Covariant,
@@ -12,7 +12,7 @@ import type {
 } from "effect/Types";
 import { deepAssignUnsafe } from "../_helper.js";
 import { from } from "../effect.js";
-import * as Layer from "../layer.js";
+import * as LayerX from "../layer.js";
 
 const KDefaultWithoutDependencies = "DefaultWithoutDependencies";
 
@@ -21,32 +21,6 @@ const KDefaultWithoutDependencies = "DefaultWithoutDependencies";
  */
 export const EffectTypeId = "~effect/Effect";
 export type EffectTypeId = typeof EffectTypeId;
-
-/**
- *
- * @param f
- * @param eq
- * @returns
- * @since 2.0.0
- * @category Caching
- */
-export const cachedFunction: <A, B, E, R>(
-  f: (a: A) => Effect<B, E, R>,
-  eq?: Equivalence<A>
-) => Effect<(a: A) => Effect<B, E, R>> = (f, eq) => {
-  return core.gen(function* () {
-    const ctx = yield* core.context<never>();
-    // const map = yield* FiberMap.make<never>();
-    const keys = pureMemoize(
-      (a: any) => core.runForkWith(ctx)(core.cached(f(a))),
-      {
-        key: (a) => JSON.stringify(a),
-      }
-    );
-    const get = (a: any) => Fiber.join(keys(a)).pipe(core.flatten);
-    return get;
-  });
-};
 
 /**
  * @since 2.0.0
@@ -175,18 +149,18 @@ export declare namespace Service {
       readonly layer: HasArguments<Make> extends true
         ? (
             ...args: MakeArguments<Make>
-          ) => Layer.Layer<Self, MakeError<Make>, MakeContext<Make>>
-        : Layer.Layer<Self, MakeError<Make>, MakeContext<Make>>;
+          ) => LayerX.t<Self, MakeError<Make>, MakeContext<Make>>
+        : LayerX.t<Self, MakeError<Make>, MakeContext<Make>>;
 
       readonly defaultLayer: HasArguments<Make> extends true
         ? (
             ...args: MakeArguments<Make>
-          ) => Layer.Layer<
+          ) => LayerX.t<
             Self,
             MakeError<Make> | MakeDepsE<Make>,
             Exclude<MakeContext<Make>, MakeDepsOut<Make>> | MakeDepsIn<Make>
           >
-        : Layer.Layer<
+        : LayerX.t<
             Self,
             MakeError<Make> | MakeDepsE<Make>,
             Exclude<MakeContext<Make>, MakeDepsOut<Make>> | MakeDepsIn<Make>
@@ -196,25 +170,25 @@ export declare namespace Service {
           readonly Default: HasArguments<Make> extends true
             ? (
                 ...args: MakeArguments<Make>
-              ) => Layer.Layer<Self, MakeError<Make>, MakeContext<Make>>
-            : Layer.Layer<Self, MakeError<Make>, MakeContext<Make>>;
+              ) => LayerX.t<Self, MakeError<Make>, MakeContext<Make>>
+            : LayerX.t<Self, MakeError<Make>, MakeContext<Make>>;
         }
       : {
           readonly DefaultWithoutDependencies: HasArguments<Make> extends true
             ? (
                 ...args: MakeArguments<Make>
-              ) => Layer.Layer<Self, MakeError<Make>, MakeContext<Make>>
-            : Layer.Layer<Self, MakeError<Make>, MakeContext<Make>>;
+              ) => LayerX.t<Self, MakeError<Make>, MakeContext<Make>>
+            : LayerX.t<Self, MakeError<Make>, MakeContext<Make>>;
 
           readonly Default: HasArguments<Make> extends true
             ? (
                 ...args: MakeArguments<Make>
-              ) => Layer.Layer<
+              ) => LayerX.t<
                 Self,
                 MakeError<Make> | MakeDepsE<Make>,
                 Exclude<MakeContext<Make>, MakeDepsOut<Make>> | MakeDepsIn<Make>
               >
-            : Layer.Layer<
+            : LayerX.t<
                 Self,
                 MakeError<Make> | MakeDepsE<Make>,
                 Exclude<MakeContext<Make>, MakeDepsOut<Make>> | MakeDepsIn<Make>
@@ -279,7 +253,7 @@ export declare namespace Service {
   }
     ? _R
     : Make extends { readonly scoped: Effect<infer _A, infer _E, infer _R> }
-      ? Exclude<_R, Scope.Scope>
+      ? Exclude<_R, Scope>
       : Make extends {
             readonly effect: (
               ...args: infer _Args
@@ -291,11 +265,11 @@ export declare namespace Service {
                 ...args: infer _Args
               ) => Effect<infer _A, infer _E, infer _R>;
             }
-          ? Exclude<_R, Scope.Scope>
+          ? Exclude<_R, Scope>
           : never;
 
   export type ResolveDepLayer<I extends LayerInput> =
-    I extends (() => infer L extends Layer.Any) ? L : I;
+    I extends (() => infer L extends LayerX.Any) ? L : I;
 
   /**
    * @since 3.9.0
@@ -310,21 +284,21 @@ export declare namespace Service {
    * @since 3.9.0
    */
   export type MakeDepsOut<Make> = Contravariant.Type<
-    MakeDeps<Make>[Layer.LayerTypeId]["_ROut"]
+    MakeDeps<Make>[LayerX.LayerTypeId]["_ROut"]
   >;
 
   /**
    * @since 3.9.0
    */
   export type MakeDepsE<Make> = Covariant.Type<
-    MakeDeps<Make>[Layer.LayerTypeId]["_E"]
+    MakeDeps<Make>[LayerX.LayerTypeId]["_E"]
   >;
 
   /**
    * @since 3.9.0
    */
   export type MakeDepsIn<Make> = Covariant.Type<
-    MakeDeps<Make>[Layer.LayerTypeId]["_RIn"]
+    MakeDeps<Make>[LayerX.LayerTypeId]["_RIn"]
   >;
 
   /**
@@ -369,7 +343,7 @@ export declare namespace Service {
       : false;
 }
 
-type LayerInput = Layer.Any | (() => Layer.Any);
+type LayerInput = LayerX.Any | (() => LayerX.Any);
 type MissingSelfGeneric =
   `Missing \`Self\` generic - use \`class Self extends Effect.Service<Self>()...\``;
 
@@ -469,7 +443,7 @@ export const Service: <Self = never>() => [Self] extends [never]
               | ((
                   ...args: any
                 ) => Effect<Service.AllowedType<Key, Make>, any, any>);
-            readonly dependencies?: ReadonlyArray<Layer.Any>;
+            readonly dependencies?: ReadonlyArray<LayerX.Any>;
             readonly accessors?: boolean;
             readonly deepAssign?: boolean;
           },
@@ -488,7 +462,7 @@ export const Service: <Self = never>() => [Self] extends [never]
               | ((
                   ...args: any
                 ) => Effect<Service.AllowedType<Key, Make>, any, any>);
-            readonly dependencies?: ReadonlyArray<Layer.Any>;
+            readonly dependencies?: ReadonlyArray<LayerX.Any>;
             readonly accessors?: boolean;
             readonly deepAssign?: boolean;
           },
@@ -503,7 +477,7 @@ export const Service: <Self = never>() => [Self] extends [never]
         const Make extends NoExcessProperties<
           {
             readonly sync: LazyArg<Service.AllowedType<Key, Make>>;
-            readonly dependencies?: ReadonlyArray<Layer.Any>;
+            readonly dependencies?: ReadonlyArray<LayerX.Any>;
             readonly accessors?: boolean;
             readonly deepAssign?: boolean;
           },
@@ -518,7 +492,7 @@ export const Service: <Self = never>() => [Self] extends [never]
         const Make extends NoExcessProperties<
           {
             readonly succeed: Service.AllowedType<Key, Make>;
-            readonly dependencies?: ReadonlyArray<Layer.Any>;
+            readonly dependencies?: ReadonlyArray<LayerX.Any>;
             readonly accessors?: boolean;
             readonly deepAssign?: boolean;
           },
@@ -549,7 +523,7 @@ function _Service() {
   };
   const hasDeps = "dependencies" in maker && maker.dependencies.length > 0;
   const layerName = hasDeps ? KDefaultWithoutDependencies : "Default";
-  let layerCache: Layer.Any | undefined;
+  let layerCache: LayerX.Any | undefined;
   let isFunction = false;
   if ("effect" in maker) {
     isFunction = typeof maker.effect === "function";
@@ -557,13 +531,13 @@ function _Service() {
       get(this: any) {
         if (isFunction) {
           return function (this: typeof TagClass) {
-            return Layer.effect(
+            return LayerX.effect(
               TagClass,
               map(maker.effect.apply(null, arguments), (_) => new this(_))
             );
           }.bind(this);
         }
-        return (layerCache ??= Layer.effect(
+        return (layerCache ??= LayerX.effect(
           TagClass,
           map(maker.effect, (_) => new this(_))
         ));
@@ -575,13 +549,13 @@ function _Service() {
       get(this: any) {
         if (isFunction) {
           return function (this: typeof TagClass) {
-            return Layer.effect(
+            return LayerX.effect(
               TagClass,
               map(maker.scoped.apply(null, arguments), (_) => new this(_))
             );
           }.bind(this);
         }
-        return (layerCache ??= Layer.effect(
+        return (layerCache ??= LayerX.effect(
           TagClass,
           map(maker.scoped, (_) => new this(_))
         ));
@@ -590,7 +564,7 @@ function _Service() {
   } else if ("sync" in maker) {
     Object.defineProperty(TagClass, layerName, {
       get(this: any) {
-        return (layerCache ??= Layer.sync(
+        return (layerCache ??= LayerX.sync(
           TagClass,
           () => new this(maker.sync())
         ));
@@ -599,7 +573,7 @@ function _Service() {
   } else {
     Object.defineProperty(TagClass, layerName, {
       get(this: any) {
-        return (layerCache ??= Layer.succeed(
+        return (layerCache ??= LayerX.succeed(
           TagClass,
           new this(maker.succeed)
         ));
@@ -608,12 +582,12 @@ function _Service() {
   }
 
   if (hasDeps) {
-    let layerWithDepsCache: Layer.Any | undefined;
+    let layerWithDepsCache: LayerX.Any | undefined;
     Object.defineProperty(TagClass, "Default", {
       get(this: any) {
         if (isFunction) {
           return function (this: typeof TagClass) {
-            return Layer.provide(
+            return LayerX.provide(
               this.DefaultWithoutDependencies.apply(null, arguments),
               maker.dependencies.map((input: LayerInput) =>
                 isFn(input) ? input() : input
@@ -621,7 +595,7 @@ function _Service() {
             );
           };
         }
-        return (layerWithDepsCache ??= Layer.provide(
+        return (layerWithDepsCache ??= LayerX.provide(
           this.DefaultWithoutDependencies,
           maker.dependencies.map((input: LayerInput) =>
             isFn(input) ? input() : input

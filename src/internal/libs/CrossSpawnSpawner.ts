@@ -303,12 +303,17 @@ export const make = Effect.gen(function* () {
     Effect.callback<
       readonly [NodeChildProcess.ChildProcess, ExitSignal],
       PlatformError.PlatformError
-    >((resume) => {
+    >((resume, abortSignal) => {
       const signal =
         Deferred.makeUnsafe<
           readonly [code: number | null, signal: NodeJS.Signals | null]
         >();
-      const proc = launch(command.command, command.args, opts);
+      const proc = launch(command.command, command.args, {
+        ...opts,
+        signal: opts.signal
+          ? AbortSignal.any([opts.signal, abortSignal])
+          : abortSignal,
+      });
       let end = false;
       let exit:
         | readonly [code: number | null, signal: NodeJS.Signals | null]

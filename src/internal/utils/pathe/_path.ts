@@ -1,6 +1,6 @@
 /*
 Based on Node.js implementation:
- - Forked from: https://github.com/nodejs/node/blob/4b030d057375e58d2e99182f6ef7aa70f6ebcf99/lib/path.js
+ - Last synced with: https://github.com/nodejs/node/blob/c4429c85ecae65750fecb6c4c342fe2e9888317e/lib/path.js (2026-06-30)
  - Latest: https://github.com/nodejs/node/blob/main/lib/path.js
 Check LICENSE file
 
@@ -8,8 +8,7 @@ Check LICENSE file
 
 import type path from "node:path";
 
-import zeptomatch from "zeptomatch";
-
+import { matchGlob } from "./_glob.js";
 import { normalizeWindowsPath } from "./_internal.js";
 
 const _UNC_REGEX = /^[/\\]{2}/;
@@ -26,7 +25,7 @@ const _PATH_ROOT_RE = /^[/\\]|^[a-zA-Z]:[/\\]/;
  */
 export const sep = "/";
 
-export const normalize: typeof path.normalize = (path: string) => {
+export const normalize: typeof path.normalize = function (path: string) {
   if (path.length === 0) {
     return ".";
   }
@@ -64,7 +63,7 @@ export const normalize: typeof path.normalize = (path: string) => {
   return isPathAbsolute && !isAbsolute(path) ? `/${path}` : path;
 };
 
-export const join: typeof path.join = (...segments) => {
+export const join: typeof path.join = function (...segments) {
   let path = "";
 
   for (const seg of segments) {
@@ -95,12 +94,16 @@ function cwd() {
   return "/";
 }
 
-export const resolve: typeof path.resolve = (...arguments_) => {
+export const resolve: typeof path.resolve = function (...arguments_) {
   // Normalize windows arguments
   arguments_ = arguments_.map((argument) => normalizeWindowsPath(argument));
 
   let resolvedPath = "";
   let resolvedAbsolute = false;
+  // Whether the base (last absolute) segment is a UNC path (e.g. `\\server\share`).
+  // Tracked on the source segment rather than the concatenated `resolvedPath`,
+  // which can start with `//` as an artifact of joining a `/` root.
+  let resolvedUNC = false;
 
   for (
     let index = arguments_.length - 1;
@@ -116,6 +119,7 @@ export const resolve: typeof path.resolve = (...arguments_) => {
 
     resolvedPath = `${path}/${resolvedPath}`;
     resolvedAbsolute = isAbsolute(path);
+    resolvedUNC = _UNC_REGEX.test(path);
   }
 
   // At this point the path should be resolved to a full absolute path, but
@@ -123,6 +127,13 @@ export const resolve: typeof path.resolve = (...arguments_) => {
 
   // Normalize the path
   resolvedPath = normalizeString(resolvedPath, !resolvedAbsolute);
+
+  // Preserve a leading UNC prefix (e.g. `\\server\share`), matching `normalize`
+  // and node's `path.win32.resolve`. `normalizeString` collapses the consecutive
+  // slashes, so it is re-applied here.
+  if (resolvedUNC) {
+    return `//${resolvedPath}`;
+  }
 
   if (resolvedAbsolute && !isAbsolute(resolvedPath)) {
     return `/${resolvedPath}`;
@@ -164,7 +175,7 @@ export function normalizeString(path: string, allowAboveRoot: boolean) {
           res[res.length - 2] !== "."
         ) {
           if (res.length > 2) {
-            const lastSlashIndex = res.lastIndexOf("/");
+            const lastSlashIndex = res.length - lastSegmentLength - 1;
             if (lastSlashIndex === -1) {
               res = "";
               lastSegmentLength = 0;
@@ -206,19 +217,25 @@ export function normalizeString(path: string, allowAboveRoot: boolean) {
   return res;
 }
 
-export const isAbsolute: typeof path.isAbsolute = (p) =>
-  _IS_ABSOLUTE_RE.test(p);
+export const isAbsolute: typeof path.isAbsolute = function (p) {
+  return _IS_ABSOLUTE_RE.test(p);
+};
 
-export const toNamespacedPath: typeof path.toNamespacedPath = (p) =>
-  normalizeWindowsPath(p);
+export const toNamespacedPath: typeof path.toNamespacedPath = function (p) {
+  return normalizeWindowsPath(p);
+};
 
-export const extname: typeof path.extname = (p) => {
-  if (p === "..") return "";
-  const match = _EXTNAME_RE.exec(normalizeWindowsPath(p));
+export const extname: typeof path.extname = function (p) {
+  // Resolve the extension from the last path segment only, so a separator or
+  // trailing slash earlier in the input does not leak into the result. This
+  // keeps `extname()` in agreement with `parse().ext` and `node:path`.
+  const base = basename(p);
+  if (base === "..") return "";
+  const match = _EXTNAME_RE.exec(base);
   return (match && match[1]) || "";
 };
 
-export const relative: typeof path.relative = (from, to) => {
+export const relative: typeof path.relative = function (from, to) {
   // we cast these because `split` will always be at least one string
   const _from = resolve(from).replace(_ROOT_FOLDER_RE, "$1").split("/") as [
     string,
@@ -245,9 +262,9 @@ export const relative: typeof path.relative = (from, to) => {
   return [..._from.map(() => ".."), ..._to].join("/");
 };
 
-export const dirname: typeof path.dirname = (p) => {
+export const dirname: typeof path.dirname = function (p) {
   const segments = normalizeWindowsPath(p)
-    .replace(/\/$/, "")
+    .replace(/\/+$/, "")
     .split("/")
     .slice(0, -1);
   if (segments.length === 1 && _DRIVE_LETTER_RE.test(segments[0] as string)) {
@@ -256,7 +273,7 @@ export const dirname: typeof path.dirname = (p) => {
   return segments.join("/") || (isAbsolute(p) ? "/" : ".");
 };
 
-export const format: typeof path.format = (p) => {
+export const format: typeof path.format = function (p) {
   const ext = p.ext ? (p.ext.startsWith(".") ? p.ext : `.${p.ext}`) : "";
   const segments = [p.root, p.dir, p.base ?? (p.name ?? "") + ext].filter(
     Boolean
@@ -266,7 +283,7 @@ export const format: typeof path.format = (p) => {
   );
 };
 
-export const basename: typeof path.basename = (p, extension) => {
+export const basename: typeof path.basename = function (p, extension) {
   const segments = normalizeWindowsPath(p).split("/");
 
   // default to empty string
@@ -284,14 +301,23 @@ export const basename: typeof path.basename = (p, extension) => {
     : lastSegment;
 };
 
-export const parse: typeof path.parse = (p) => {
+export const parse: typeof path.parse = function (p) {
   // The root of the path such as '/' or 'c:\'
   const root = _PATH_ROOT_RE.exec(p)?.[0]?.replace(/\\/g, "/") || "";
   const base = basename(p);
   const extension = extname(base);
+  // Node returns an empty `dir` (not ".") when the path has no directory segment.
+  // A purely trailing separator (e.g. "b/") does not count as a directory segment.
+  let dir = dirname(p);
+  if (
+    dir === "." &&
+    !normalizeWindowsPath(p).replace(/\/+$/, "").includes("/")
+  ) {
+    dir = "";
+  }
   return {
     root,
-    dir: dirname(p),
+    dir,
     base,
     ext: extension,
     name: base.slice(0, base.length - extension.length),
@@ -307,5 +333,5 @@ export const matchesGlob = (
   path: string,
   pattern: string | string[]
 ): boolean => {
-  return zeptomatch(pattern, normalize(path));
+  return matchGlob(pattern, normalize(path));
 };
