@@ -10,7 +10,7 @@
     "strictNullChecks": true,
     "forceConsistentCasingInFileNames": true,
     "esModuleInterop": true,
-    "module": "esnext",
+    "module": "es2022",
     "importHelpers": true,
     "moduleResolution": "bundler",
     "verbatimModuleSyntax": false,

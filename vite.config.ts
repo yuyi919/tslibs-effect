@@ -42,7 +42,7 @@ export default defineConfig({
     },
     fixedExtension: false,
     platform: "node",
-    target: "es2017",
+    target: "esnext",
     treeshake: {
       unknownGlobalSideEffects: false,
     },
