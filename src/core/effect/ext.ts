@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as O from "effect/Option";
 import * as Context from "../../Context.js";
 import type * as t from "../../Types.js";
+import { from } from "../effect.js";
 
 export function serviceOr<
   K extends Context.Key<any, any>,
@@ -20,6 +21,28 @@ export function serviceOr<
       flow(
         O.map(Effect.succeed),
         O.getOrElse(isFn(or) ? () => or(key) : () => or)
+      )
+    )
+  );
+}
+
+export function useServiceOr<
+  K extends Context.Key<any, any>,
+  A extends Context.Service.Shape<K>,
+  B,
+  E = never,
+  R = never,
+>(
+  key: K,
+  f: (_: A) => B | t.Effect<B>,
+  or: (() => B | t.Effect<B>) | t.Effect<B>
+): t.Effect<B, E, R> {
+  return pipe(
+    Effect.serviceOption(key),
+    Effect.flatMapEager(
+      flow(
+        O.map((a) => from(f(a) as t.Effect<B>)),
+        O.getOrElse(isFn(or) ? () => from(or as () => B) : () => or)
       )
     )
   );

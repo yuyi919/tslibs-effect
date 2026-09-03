@@ -15,7 +15,7 @@ export const getPathe = /**#__PURE__**/ lazy(() =>
   })
 );
 
-export type { Pathe };
+export type { CwdStack, Pathe };
 
 export const makePath = /**#__PURE__**/ lazy(() =>
   Eff.gen(function* () {

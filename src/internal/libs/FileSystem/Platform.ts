@@ -37,6 +37,10 @@ export class BackendPlatformProvider extends Context.Reference<BackendPlatformPr
       }),
   }
 ) {
+  static get os() {
+    return this.use((_) => _.os);
+  }
+
   static make = Eff.fn(function* (
     options?: BackendPlatformProvider.MakeOptions
   ) {

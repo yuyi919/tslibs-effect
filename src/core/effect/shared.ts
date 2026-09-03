@@ -849,6 +849,10 @@ export function annotateLogsWith<T extends Record<string, any>>(
   );
 }
 
+const null_ = /*#__PURE__*/ Effect.succeed(null);
+
+export { null_ as null };
+
 export const orUndef = Effect.orElseSucceed(constUndefined);
 export const orVoid = Effect.orElseSucceed<void>(constUndefined);
 export const orNull = Effect.orElseSucceed(constNull);

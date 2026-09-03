@@ -17,6 +17,12 @@ export * as Schema from "./Schema.js";
 
 export * as Backend from "./Backend.js";
 
+export * as Logger from "./Logger.js";
+export type Logger<Message, Output> = import("./Logger.js").Logger<
+  Message,
+  Output
+>;
+
 export * as Either from "effect/Result";
 export type Either<R, L = never> = import("effect/Result").Result<R, L>;
 

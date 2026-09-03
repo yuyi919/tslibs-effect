@@ -7,5 +7,6 @@ export {
   layerRealFs,
   makeLayer,
   Path,
+  type PathClass,
   PlatformError,
 } from "./libs/Backend.js";
