@@ -1,6 +1,7 @@
 import { Exit, Result } from "effect";
 import { UnknownError } from "effect/Cause";
 import * as Effect from "effect/Effect";
+import { errorMessage } from "../../internal/utils/error.js";
 
 export interface TryCatchExt<A, E, R> {
   catchSync: (f: (e: E) => A, eager?: boolean) => Evaluate<A, never, R>;
@@ -108,7 +109,7 @@ export function withEvaluate<A, E, R>(
       withEvaluate(
         Effect.catchDefect(
           effect,
-          f ? f : (e) => Effect.fail(new UnknownError(e))
+          f ? f : (e) => new UnknownError(e, errorMessage(e))
         )
       ) as any,
   };
@@ -147,11 +148,12 @@ export function tryEvaluate<A, E, E2, R>(
   const fail = (e: E): Effect.Effect<never, UnknownError | E2> =>
     catchE
       ? Effect.failSync(() => catchE(e))
-      : Effect.fail(
-          e instanceof UnknownError
-            ? e
-            : new UnknownError(e, "An unknown error occurred in *tryEvaluate*")
-        );
+      : e instanceof UnknownError
+        ? e
+        : new UnknownError(
+            e,
+            "An unknown error occurred in *tryEvaluate*\n" + errorMessage(e)
+          );
 
   const value: Effect.Effect<A, UnknownError | E | E2, R> = Effect.callback(
     (resolve, signal) => {

@@ -78,10 +78,14 @@ Rules:
 export class XxxImpl implements Xxx.Interface {
   private state: XxxState = { /* ... */ }
 
+  // Enables passing `this` to `Effect.gen` (satisfies the `{ readonly self: Self }` overload)
+  get self() {
+    return this
+  }
+
   method(param: Type): Effect.Effect<ReturnType, ErrorType, Requirements> {
-    const self = this
-    return Effect.gen(function* () {
-      // ...
+    return Effect.gen(this, function* () {
+      // `this` here is the instance; private members are directly reachable
     })
   }
 }
@@ -89,8 +93,175 @@ export class XxxImpl implements Xxx.Interface {
 
 Rules:
 - Explicit `implements Xxx.Interface`
-- Inside `Effect.gen`, use `const self = this` to capture reference (generator `this` does not point to instance)
+- Define `get self() { return this }` on the class so `this` can be passed directly to `Effect.gen(this, ...)`
+- Inside `Effect.gen`, use `this` directly (the `self` argument binds generator `this` to the instance); do NOT use `const self = this`
 - Implementation side only keeps `SIMPLE IMPLEMENTATION` / `NON-PARITY` / `UNIMPLEMENTED` / `TODO` markers, no duplicate JSDoc
+
+See "Class Method Convention" below for the Effect-specific member-style rules; generic rules (constructor assignments, arrow properties) live in `ts-class-conventions`.
+
+### Class Method Convention (Effect.gen with self)
+
+Effect-returning members on a class are plain class methods using
+`Effect.gen(this, function* () { ... })` — never constructor assignments
+(`this.x = Effect.fn(...)`). Generic member-style rules (constructor only assigns
+params, arrow class properties retained for `this` binding) come from
+**`ts-class-conventions`**; this section only adds the Effect-specific parts.
+Reference implementation:
+`packages/tui/src/domains/command/impl/CommandRegistryImpl.ts`.
+
+```typescript
+export class CommandRegistryImpl implements CommandRegistry {
+  private opts: CommandRegistryImplOptions; // constructor params become properties
+
+  get self() {
+    return this;
+  }
+
+  constructor(options: CommandRegistryImplOptions) {
+    this.opts = options; // constructor only assigns params, no closures/Effect.fn
+  }
+
+  private _snapshot(): readonly CommandDefinition[] {
+    return [...new Set(this.opts.commands.values())];
+  }
+
+  private _notify(): void {
+    const current = this._snapshot();
+    this.opts.onChange?.(current);
+    for (const listener of this.opts.listeners) listener(current);
+  }
+
+  find(command: CommandName) {
+    return Effect.gen(this, function* () {
+      const found = this.opts.commands.get(command);
+      if (!found) return yield* new CommandNotFoundError({ command });
+      return found;
+    });
+  }
+
+  register(command: CommandDefinition) {
+    return Effect.gen(this, function* () {
+      this.opts.commands.set(command.name, command);
+      this._notify();
+      return {
+        unregister: () =>
+          Effect.gen(this, function* () {
+            this.opts.commands.delete(command.name);
+            this._notify();
+          }),
+      };
+    });
+  }
+
+  list(): Effect.Effect<readonly CommandDefinition[]> {
+    return Effect.succeed(this._snapshot());
+  }
+
+  subscribe(
+    listener: (commands: readonly CommandDefinition[]) => void,
+    options: CommandSubscriptionOptions = {},
+  ): Effect.Effect<() => Effect.Effect<void>> {
+    return Effect.sync(() => {
+      this.opts.listeners.add(listener);
+      if (options.immediate === true) listener(this._snapshot());
+      return () =>
+        Effect.sync(() => {
+          this.opts.listeners.delete(listener);
+        });
+    });
+  }
+}
+```
+
+Rules:
+- Every class defines `get self() { return this; }`. `Effect.gen` has a
+  `{ readonly self: Self }` overload; passing `this` (via `get self()`) binds the
+  generator's `this` to the instance, so private members are reachable directly.
+  This works across current and future Effect versions.
+  `get self()` serves two roles: (1) a uniform template marker documenting that
+  the class is `self`-passable, and (2) a stable `this` entry when a method is
+  detached (destructured, passed as a callback, re-bound) where a raw `this`
+  would lose its binding/type.
+- Effect-returning members are plain `method(...)` declarations using
+  `Effect.gen(this, function* () { ... })`. No `const self = this` capture needed.
+- Inner generators (e.g. `unregister`) use `Effect.gen(this, ...)` too; the
+  arrow wrapper inherits `this` from the enclosing method scope.
+- `Effect.fn("Name")` stays for standalone named effects and important workflows,
+  but class members that need `this` use `Effect.gen(this, ...)` instead.
+  The `Effect.fn` named-trace boilerplate is a known wart: class method names
+  (e.g. `CommandRegistryImpl.find`) already locate the code. Planned direction:
+  a class decorator will supply names automatically, removing the explicit
+  `Effect.fn("...")` wrapper for class members. Until then, do not reintroduce
+  per-method `Effect.fn` wrappers in classes.
+- Constructor/private-helper/migration rules: see **`ts-class-conventions`**
+  (constructor only assigns params; arrow class properties retained for `this`
+  binding; legacy code migrates to plain methods).
+
+### Factory Function → Class (when Effect.fn boilerplate accumulates)
+
+Not a default: plain factory functions returning object literals are fine when
+they do NOT wrap every method in `Effect.fn("...")`. Convert a factory to a
+class implementation ONLY when it has several `Effect.fn(name)` wrappers — the
+hand-written names are exactly the boilerplate a class replaces, because class
+method names already provide the trace name (`WorkerBridgeImpl.fetch` instead of
+`Effect.fn("TuiWorkerBridge.fetch")`).
+
+```typescript
+// ❌ factory with N hand-named Effect.fn wrappers — convert
+export function createWorkerBridge(rpc: WorkerBridgeRpc): WorkerBridge {
+  const fetch = Effect.fn("TuiWorkerBridge.fetch")(function* (input) {
+    return yield* runRpc("fetch", () => rpc.fetch(input));
+  });
+  const shutdown = Effect.fn("TuiWorkerBridge.shutdown")(function* () {
+    return yield* runRpc("shutdown", () => rpc.shutdown());
+  });
+  // ...N more identical wrappers
+  return { fetch, shutdown, /* ... */ };
+}
+
+// ✅ class impl + thin factory shell (public API unchanged)
+export class WorkerBridgeImpl implements WorkerBridge {
+  private rpc: WorkerBridgeRpc;
+
+  get self() {
+    return this;
+  }
+
+  constructor(rpc: WorkerBridgeRpc) {
+    this.rpc = rpc; // closure param becomes a property
+  }
+
+  fetch(input: WorkerFetchInput) {
+    return Effect.gen(this, function* () {
+      return yield* runRpc("fetch", () => this.rpc.fetch(input));
+    });
+  }
+
+  shutdown() {
+    return Effect.gen(this, function* () {
+      return yield* runRpc("shutdown", () => this.rpc.shutdown());
+    });
+  }
+}
+
+export function createWorkerBridge(rpc: WorkerBridgeRpc): WorkerBridge {
+  return new WorkerBridgeImpl(rpc); // keep the factory as a thin shell
+}
+```
+
+Rules:
+- Trigger: the factory wraps several methods in `Effect.fn(name)`; converting
+  removes hand-written names and per-instance closures. One or two `Effect.fn`
+  calls (or zero) → keep the plain factory; a class buys nothing there.
+- Keep the interface, error types, and any module-level helpers (e.g. `runRpc`)
+  untouched; only the implementation shell changes.
+- Keep the factory function as a thin shell (`return new XxxImpl(...)`) so
+  callers stay unchanged; do not force callers onto `new` unless the codebase
+  already uses class construction.
+- Constructor param becomes a private property; methods read `this.<prop>`,
+  no `const opts = options` closure capture.
+- Generic factories convert to generic classes (`StateStoreImpl<State, Event>`);
+  mutable closure state becomes private fields.
 
 ### Layer Composition
 
@@ -259,5 +430,7 @@ Rules:
 - Use scoped fixtures and finalizers for resources that must be cleaned up, including temporary directories, flags, databases, fibers, servers, and global state.
 
 For detailed BunTester usage and migration from `@effect/vitest`, see [references/buntester.md](references/buntester.md).
+
+For the `@yuyi919/tslibs-effect` module map and its division of labor with the official `effect` package, see [references/tslibs-effect.md](references/tslibs-effect.md).
 
 For migrating Promise/async code to Effect, see [references/promise-to-effect.md](references/promise-to-effect.md).

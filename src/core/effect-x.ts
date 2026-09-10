@@ -1,8 +1,10 @@
 import { unsafeCoerce } from "@yuyi919/shared-proto/Functions";
 import { isFn, isNotNil } from "@yuyi919/shared-proto/JsTypes";
 import {
+  Exit,
   Fiber,
   FiberHandle,
+  FiberSet,
   identity,
   type ManagedRuntime,
   Ref,
@@ -13,13 +15,20 @@ import { Effect as T } from "effect/Effect";
 import { dual } from "effect/Function";
 import type { Severity } from "effect/LogLevel";
 import { isPromiseLike } from "effect/Predicate";
-import type { Scope } from "effect/Scope";
+import { Scheduler } from "effect/Scheduler";
+import {
+  type Closeable as CloseableScope,
+  close,
+  make as makeScope,
+  provide as provideScope,
+  type Scope,
+} from "effect/Scope";
 import type { NoSuchElementException } from "./cause.js";
 import type * as Context from "./context.js";
 import * as Duration from "./duration.js";
 import { scopedCacheWith } from "./effect/scopedCache.js";
 import * as Layer from "./layer.js";
-import type { RunForkOptions, Runtime } from "./mock/Runtime.js";
+import type { Runtime } from "./mock/Runtime.js";
 
 export type { T, T as t };
 export declare namespace T {
@@ -244,25 +253,52 @@ export function runtimeHandleScope<R = never, E = unknown, A = unknown>(): T<
   return runtimeHandle<R | Scope, E, A>();
 }
 
+export type FiberHandleRunOptions = {
+  readonly signal?: AbortSignal | undefined;
+  readonly scheduler?: Scheduler | undefined;
+  readonly onlyIfMissing?: boolean | undefined;
+  readonly propagateInterruption?: boolean | undefined;
+};
+
+export type FiberSetRunOptions = Effect.RunOptions & {
+  readonly propagateInterruption?: boolean | undefined;
+};
 export interface RuntimeHandle<R, E = unknown, A = unknown> {
   fork: <XE extends E, XA extends A>(
     effect: T<XA, XE, R>,
-    options?: RunForkOptions & {
-      readonly onlyIfMissing?: boolean | undefined;
-    }
+    options?: FiberHandleRunOptions
   ) => Fiber.Fiber<XA, XE>;
   forkPromise: <XE extends E, XA extends A>(
     effect: T<XA, XE, R>,
-    options?: RunForkOptions & {
-      readonly propagateInterruption?: boolean | undefined;
-    }
+    options?: FiberHandleRunOptions
   ) => Promise<XA>;
   forkAwait: <XE extends E, XA extends A>(
     effect: T<XA, XE, R>,
-    options?: RunForkOptions & {
-      readonly onlyIfMissing?: boolean | undefined;
-    }
+    options?: FiberHandleRunOptions
   ) => T<XA, XE, never>;
+}
+
+export interface RuntimeSet<R, E = unknown, A = unknown> {
+  fork: <XE extends E, XA extends A>(
+    effect: T<XA, XE, R>,
+    options?: FiberSetRunOptions
+  ) => Fiber.Fiber<XA, XE>;
+  forkPromise: <XE extends E, XA extends A>(
+    effect: T<XA, XE, R>,
+    options?: FiberSetRunOptions
+  ) => Promise<XA>;
+  forkAwait: <XE extends E, XA extends A>(
+    effect: T<XA, XE, R>,
+    options?: FiberSetRunOptions
+  ) => T<XA, XE, never>;
+  fiberSet: FiberSet.FiberSet<A, E>;
+  awaitEmpty: () => Effect.Effect<void, E>;
+}
+
+export interface RuntimeSetCloseable<R, E = unknown, A = unknown>
+  extends RuntimeSet<R, E, A> {
+  scope: CloseableScope;
+  close: <A = void, E = never>(exit?: Exit.Exit<A, E>) => Effect.Effect<void>;
 }
 
 export function runtimeHandle<R = never, E = unknown, A = unknown>(): T<
@@ -282,6 +318,57 @@ export function runtimeHandle<R = never, E = unknown, A = unknown>(): T<
       (self): RuntimeHandle<R, E, A>["forkAwait"] =>
         (effect, options?) =>
           Fiber.await(self.fork(effect, options)).pipe(Effect.flatMap(identity))
+    )
+  );
+}
+
+export function runtimeSet<R = never, E = unknown, A = unknown>(): T<
+  RuntimeSet<R, E, A>,
+  never,
+  R | Scope
+> {
+  return Effect.all({
+    fiberSet: FiberSet.make<A, E>(),
+  }).pipe(
+    Effect.bind("fork", (self) => FiberSet.runtime(self.fiberSet)<R>()),
+    Effect.bind("forkPromise", (self) =>
+      FiberSet.runtimePromise(self.fiberSet)<R>()
+    ),
+    Effect.let(
+      "forkAwait",
+      (self): RuntimeSet<R, E, A>["forkAwait"] =>
+        (effect, options?) => {
+          return Fiber.await(self.fork(effect, options)).pipe(
+            Effect.flatMap(identity)
+          );
+        }
+    ),
+    Effect.let(
+      "awaitEmpty",
+      (self): RuntimeSet<R, E, A>["awaitEmpty"] =>
+        () =>
+          FiberSet.awaitEmpty(self.fiberSet)
+    )
+  );
+}
+
+export function runtimeSetCloseable<R = never, E = unknown, A = unknown>(): T<
+  RuntimeSetCloseable<R, E, A>,
+  never,
+  R
+> {
+  return makeScope().pipe(
+    Effect.flatMap((scope) =>
+      runtimeSet<R, E, A>().pipe(
+        provideScope(scope),
+        Effect.map((set) => ({ ...set, scope }))
+      )
+    ),
+    Effect.let(
+      "close",
+      (_) =>
+        (exit = Exit.void as any) =>
+          close(_.scope, exit)
     )
   );
 }

@@ -133,6 +133,50 @@ layer(LiveDatabase)("测试数据库相关功能", (it) => {
 
 **Important:** Inside `layer()`, always use the injected `(it)` parameter, not the imported global `it`.
 
+### `BunTester.layer` — 顶层共享 Runtime（真实服务测试首选）
+
+`layer` / `layerLive`（namespace 的 `BunTester.layer` 与 named 的 `import { layer }` 是同一个函数）每次调用新建一个 `ManagedRuntime`（beforeAll 构建、afterAll dispose）。一次构建、多个 `describe` 共用；`fs.spec.ts` / `dotenv.test.ts` 均用 namespace 写法：
+
+```ts
+import { describe, expect } from "bun:test";
+import * as BunTester from "@yuyi919/tslibs-effect/BunTester";
+import { Effect } from "effect";
+import { GracefulFileSystem } from "../fs/index.js";
+
+const live = GracefulFileSystem.layerReal;
+
+BunTester.layer(live)("GracefulFileSystem", ({ effect: it }) => {
+  describe("group 1", () => {
+    it(
+      "should do something",
+      Effect.gen(function* () {
+        const fs = yield* GracefulFileSystem;
+        const tmp = yield* fs.makeTempDirectoryScoped();
+        yield* fs.writeFileString(fs.Path.join(tmp, "a.txt"), "hello");
+        expect(yield* fs.readFileString(fs.Path.join(tmp, "a.txt"))).toBe(
+          "hello",
+        );
+      }),
+    );
+  });
+});
+```
+
+写法说明：
+
+- 回调参数是 `MethodsNonLive<R>`，`({ effect: it })` **只是解构**：解构出的 `it` 就是对象上的 `.effect` 方法本身，`it("x", effect)` ≡ `it.effect("x", effect)`，传 `(it) => it.effect(...)` 完全等价。
+- `it.effect` / 解构 `it` 接收 **`Effect` 值或返回 Effect 的函数**，二者皆可：`it("x", Effect.gen(...))` 或 `it("x", () => Effect.gen(...))`。
+- 每个测试自动 `Effect.scoped` + `Effect.provide(context)`：`makeTempDirectoryScoped()`、`Effect.addFinalizer()` 等作用域资源在测试结束自动回收，**无需 beforeEach/afterAll 清理**。
+- 默认 merge `TestEnv`（TestConsole + TestClock）。真实 IO（FS/网络/时间）需排除测试服务时用 `layerLive` 或 `excludeTestServices: true`。
+- `TestLayerOptions`：`{ beforeAll?, afterAll?, excludeTestServices?, memoMap?, timeout? }`；`beforeAll`/`afterAll` 是 `Effect.Effect<unknown, unknown, R>`，可访问 layer 提供的服务。
+- 嵌套层用注入的 `it.layer(nestedLayer)("...", (it) => ...)`，禁用全局 `it`。
+- 真实 FS 测试：`const live = GracefulFileSystem.layerReal;`（提供 `FileSystem | Path | GracefulFileSystem`），测试内 `yield* GracefulFileSystem` 取服务，参考 `packages/internal/platform/src/fs/fs.spec.ts`、`src/env/dotenv.test.ts`。
+
+陷阱：
+
+- 全局 `console.warn` / `console.log` **不受 TestConsole 拦截**（TestConsole 只替换 `Console` service）；对全局 console 断言仍用 `vi.spyOn(console, "warn")` + `Effect.addFinalizer(() => Effect.sync(() => spy.mockRestore()))`。
+- 拿到注入的 `it` 后，内部 `describe` 块里继续用它，不要 import 全局 `it`（顶层全局 `it.effect` 只提供 TestEnv，不含你的 layer）。
+
 ## Concurrency Testing with `waitFor`
 
 Poll STM/Ref state without busy-waiting. Uses `Effect.txRetry` under the hood.
