@@ -19,9 +19,7 @@ export class GlobalScope extends Service<GlobalScope>()(
         Eff.gen(function* () {
           yield* Eff.logDebug("[GlobalScope] initial");
           const memoize: Layer.MemoMap = GlobalScope._memoMap; //(GlobalScope._mempmap ??= yield* Eff.Layer.makeMemoMap);
-          const scope = yield* Scope.make(
-            executionStrategy
-          ) as Eff.T<Scope.Scope>;
+          const scope = yield* Scope.make(executionStrategy);
           yield* Scope.addFinalizer(
             scope,
             Eff.logDebug("[GlobalScope] finalize")

@@ -1,5 +1,5 @@
 import { Cause, Schema } from "effect";
-import type { File, OpenFlag, Size } from "effect/FileSystem";
+import type { File, OpenFlag } from "effect/FileSystem";
 import { FileSystem } from "effect/FileSystem";
 import type { PlatformError } from "effect/PlatformError";
 import type { Scope } from "effect/Scope";
@@ -173,7 +173,7 @@ export declare namespace ApplicationFileSystem {
      */
     readonly truncate: (
       path: string,
-      length?: bigint | number | Size
+      length?: number
     ) => Eff.Effect<void, PlatformError>;
     /**
      * Change the file system timestamps of the file at `path`.
@@ -322,7 +322,7 @@ export declare namespace ApplicationFileSystem {
   }
 }
 
-export class FileSystemError extends Schema.TaggedErrorClass<FileSystemError>()(
+export class FileSystemError extends Schema.TaggedError<FileSystemError>()(
   "FileSystemError",
   {
     method: Schema.String,

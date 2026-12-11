@@ -1,1 +1,1 @@
-export * from "effect/unstable/process";
+export * from "effect/process";

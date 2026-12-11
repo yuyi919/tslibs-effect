@@ -420,6 +420,7 @@
     "@yuyi919/shared-proto": "^0.1.23",
     "effect": "catalog:",
     "es-toolkit": "^1.45.1",
+    "fast-check": "4.8.0",
     "typescript": "catalog:",
     "unplugin-auto-import": "catalog:",
     "vite": "catalog:",
@@ -450,8 +451,11 @@
       "optional": true
     }
   },
-  "packageManager": "pnpm@11.0.8",
   "perry": {
     "compilePackages": []
+  },
+  "inlinedDependencies": {
+    "fast-check": "4.8.0",
+    "pure-rand": "8.4.2"
   }
 }

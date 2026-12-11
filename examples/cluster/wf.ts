@@ -1,11 +1,11 @@
 import { Effect, Layer, Schema } from "@yuyi919/tslibs-effect/effect-next";
-import { ClusterWorkflowEngine, RunnerHealth } from "effect/unstable/cluster";
+import { ClusterWorkflowEngine, RunnerHealth } from "effect/cluster";
 import {
   Activity,
   DurableClock,
   DurableDeferred,
   Workflow,
-} from "effect/unstable/workflow";
+} from "effect/workflow";
 import { ClusterRunnerSocket, PlatformRuntime } from "./cluster/runtime.js";
 import { SqlLayer } from "./cluster/sql.js";
 
@@ -18,9 +18,7 @@ class SendEmailError extends Schema.TaggedError<SendEmailError>()(
 ) {}
 
 // Define a workflow using the `Workflow.make` api.
-const EmailWorkflow = Workflow.make({
-  // Every workflow needs a unique name
-  name: "EmailWorkflow",
+const EmailWorkflow = Workflow.make("EmailWorkflow", {
   // Add a success schema. You can omit this to use the default value `Schema.Void`
   success: Schema.Void,
   // Add an error schema. You can omit this to use the default value `Schema.Never`

@@ -4,18 +4,18 @@ packages:
 catalog:
   "@biomejs/biome": 2.4.11
   "@types/bun": ^1.3.0
-  effect: ~4.0.0-beta.78
-  "@effect/opentelemetry": ~4.0.0-beta.78
-  "@effect/platform-node-shared": "~4.0.0-beta.78"
-  "@effect/platform-bun": ~4.0.0-beta.78
-  "@effect/sql-pg": ~4.0.0-beta.78
-  "@effect/sql-sqlite-bun": ~4.0.0-beta.78
-  "@effect/atom-react": ~4.0.0-beta.78
+  effect: 4.2.1
+  "@effect/opentelemetry": 4.2.1
+  "@effect/platform-node-shared": "4.2.1"
+  "@effect/platform-bun": 4.2.1
+  "@effect/sql-pg": 4.2.1
+  "@effect/sql-sqlite-bun": 4.2.1
+  "@effect/atom-react": 4.2.1
 
-  typescript: ^6
+  typescript: npm:@tsc-rs/typescript@0.8.0
   unplugin-auto-import: ^21.0.0
   vite: npm:@voidzero-dev/vite-plus-core@latest
-  vitest: npm:@voidzero-dev/vite-plus-test@latest
+  vitest: latest
   vite-plus: latest
 
 overrides:
@@ -25,4 +25,5 @@ overrides:
 
 allowBuilds:
   "@parcel/watcher": true
+  '@tsc-rs/typescript': set this to true or false
   msgpackr-extract: true

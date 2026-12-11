@@ -124,7 +124,7 @@ const fetchIconifyJson = Eff.persistedBatch(
 
 ```typescript
 import { Layer } from "effect";
-import { KeyValueStore, Persistence } from "effect/unstable/persistence";
+import { KeyValueStore, Persistence } from "effect/persistence";
 import * as Eff from "@yuyi919/tslibs-effect/effect-next";
 
 const program = Eff.gen(function* () {

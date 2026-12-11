@@ -73,6 +73,7 @@ describe("makeServiceProxyPromise", () => {
     parse: true,
     relative: true,
     resolve: true,
+    resolveWithin: true,
     toFileUrl: true,
     toNamespacedPath: true,
   });

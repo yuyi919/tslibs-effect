@@ -5,25 +5,25 @@ import {
   Function,
   Schema,
 } from "@yuyi919/tslibs-effect/effect-next";
-import { ClusterSchema, Entity } from "effect/unstable/cluster";
-import { Rpc } from "effect/unstable/rpc";
+import { ClusterSchema, Entity } from "effect/cluster";
+import { Rpc } from "effect/rpc";
 
-export class ProblemMathing extends Schema.TaggedErrorClass<ProblemMathing>()(
+export class ProblemMathing extends Schema.TaggedError<ProblemMathing>()(
   "ProblemMathing",
   {}
 ) {}
 
-export class TooMuchMath extends Schema.TaggedErrorClass<TooMuchMath>()(
+export class TooMuchMath extends Schema.TaggedError<TooMuchMath>()(
   "TooMuchMath",
   {}
 ) {}
 
-export class BadLuckMath extends Schema.TaggedErrorClass<BadLuckMath>()(
+export class BadLuckMath extends Schema.TaggedError<BadLuckMath>()(
   "BadLuckMath",
   {}
 ) {}
 
-export class ClusterProblem extends Schema.TaggedErrorClass<ClusterProblem>()(
+export class ClusterProblem extends Schema.TaggedError<ClusterProblem>()(
   "ClusterProblem",
   {
     message: Schema.String,

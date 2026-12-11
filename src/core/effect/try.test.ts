@@ -7,10 +7,11 @@ it.gen("tryEvaluate(Promise.reject)", function* () {
   const effect = Effect.tryEvaluate(() => Promise.reject("test"));
   const result = yield* effect.toUnion();
   expect(result.cause).toBe("test");
-  expect(result.message).toBe("An unknown error occurred in *tryEvaluate*");
-  expect(result).toMatchInlineSnapshot(
-    `[UnknownError: An unknown error occurred in *tryEvaluate*]`
+  expect(result.message).toBe(
+    "An unknown error occurred in *tryEvaluate*\ntest"
   );
+  expect(result).toMatchInlineSnapshot(`[UnknownError: An unknown error occurred in *tryEvaluate*
+test]`);
 });
 
 it.gen("tryEvaluate(Promise.resolve(Error))", function* () {

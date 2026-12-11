@@ -1,1 +1,1 @@
-export * from "effect/unstable/persistence/Persistence";
+export * from "effect/persistence/Persistence";

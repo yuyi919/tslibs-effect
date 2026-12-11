@@ -159,11 +159,11 @@ export function exponentialWithIndex(
   factor: number = 2.0
 ) {
   return Schedule.forever.pipe(
-    Schedule.map((i) => ({
+    Schedule.map(({ output: i }) => ({
       i,
       delay: Duration.times(Duration.fromInputUnsafe(base), factor ** i),
     })),
-    Schedule.addDelay((i) => Effect.succeed(i.delay))
+    Schedule.addDelay(({ output }) => Effect.succeed(output.delay))
   );
 }
 
@@ -187,7 +187,7 @@ export const addExponentialDelay: {
     factor: number = 2.0
   ) =>
     self.pipe(
-      Schedule.addDelay((i) =>
+      Schedule.addDelay(({ output: i }) =>
         Effect.succeed(
           Duration.times(Duration.fromInputUnsafe(base), factor ** i)
         )

@@ -37,6 +37,7 @@ import * as bunTest from "bun:test";
 import { afterAll, beforeAll, describe, expect } from "bun:test";
 import { isJsObject } from "@yuyi919/shared-proto/JsTypes";
 import {
+  Arbitrary,
   Cause,
   Duration,
   Exit,
@@ -51,11 +52,23 @@ import {
 } from "effect";
 import type { NonEmptyArray } from "effect/Array";
 import { isObject } from "effect/Predicate";
+import * as FC from "fast-check";
 
 export { default as assert } from "node:assert";
 export { afterAll, beforeAll, describe, expect };
 
-import * as FC from "effect/testing/FastCheck";
+/**
+ * v4 removed `Schema.toArbitrary` / `effect/testing/FastCheck`. Bridge an Effect
+ * Schema to a fast-check Arbitrary by sampling the native `Arbitrary.schema`.
+ */
+const schemaToArbitrary = <A>(schema: Schema.Schema<A>): FC.Arbitrary<A> => {
+  const samples = Effect.runSync(
+    Arbitrary.sampleEffect(Arbitrary.schema(schema as any), { count: 100 })
+  );
+  const [head, ...rest] = samples as [A, ...A[]];
+  return FC.constantFrom(head, ...rest);
+};
+
 import * as TestClock from "effect/testing/TestClock";
 import * as TestConsole from "effect/testing/TestConsole";
 import * as Effect from "./Effect.js";
@@ -159,7 +172,7 @@ const makeTester = <R>(
     if (Array.isArray(arbitraries)) {
       const arbs = arbitraries.map((arbitrary) => {
         if (Schema.isSchema(arbitrary)) {
-          return Schema.toArbitrary(arbitrary);
+          return schemaToArbitrary(arbitrary);
         }
         return arbitrary as FC.Arbitrary<any>;
       });
@@ -182,7 +195,7 @@ const makeTester = <R>(
         (result, key) => {
           const arb: any = arbitraries[key];
           if (Schema.isSchema(arb)) {
-            result[key] = Schema.toArbitrary(arb);
+            result[key] = schemaToArbitrary(arb);
           }
           result[key] = arb;
           return result;

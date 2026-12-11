@@ -5,6 +5,7 @@
 import * as Crypto from "node:crypto";
 import type * as NFS from "node:fs";
 import { Cache } from "effect";
+import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
 import { effectify } from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -217,10 +218,7 @@ export function makeOfficialFileSystem(cwd?: string) {
               (fd) => Effect.orDie(nodeClose(fd))
             ),
             Effect.map((fd) =>
-              makeFile(
-                FileSystem.FileDescriptor(fd),
-                options?.flag?.startsWith("a") ?? false
-              )
+              makeFile(fd, options?.flag?.startsWith("a") ?? false)
             )
           );
       };
@@ -263,12 +261,12 @@ export function makeOfficialFileSystem(cwd?: string) {
 
         class FileImpl implements FileSystem.File {
           readonly [FileSystem.FileTypeId]: typeof FileSystem.FileTypeId;
-          readonly fd: FileSystem.File.Descriptor;
+          readonly fd: number;
           private readonly append: boolean;
 
           private position: bigint = BigInt(0);
 
-          constructor(fd: FileSystem.File.Descriptor, append: boolean) {
+          constructor(fd: number, append: boolean) {
             this[FileSystem.FileTypeId] = FileSystem.FileTypeId;
             this.fd = fd;
             this.append = append;
@@ -282,13 +280,12 @@ export function makeOfficialFileSystem(cwd?: string) {
             return nodeSync(this.fd);
           }
 
-          seek(offset: FileSystem.SizeInput, from: FileSystem.SeekMode) {
-            const offsetSize = FileSystem.Size(offset);
+          seek(offset: bigint, from: FileSystem.SeekMode) {
             return Effect.sync(() => {
               if (from === "start") {
-                this.position = offsetSize;
+                this.position = offset;
               } else if (from === "current") {
-                this.position = this.position + offsetSize;
+                this.position = this.position + offset;
               }
 
               return this.position;
@@ -301,16 +298,15 @@ export function makeOfficialFileSystem(cwd?: string) {
               return Effect.map(
                 nodeRead(this.fd, { buffer, position }),
                 (bytesRead) => {
-                  const sizeRead = FileSystem.Size(bytesRead);
-                  this.position = position + sizeRead;
-                  return sizeRead;
+                  this.position = position + BigInt(bytesRead);
+                  return bytesRead;
                 }
               );
             });
           }
 
-          readAlloc(size: FileSystem.SizeInput) {
-            const sizeNumber = Number(size);
+          readAlloc(size: number) {
+            const sizeNumber = size;
             return Effect.suspend(() => {
               const buffer = Buffer.allocUnsafeSlow(sizeNumber);
               const position = this.position;
@@ -334,7 +330,7 @@ export function makeOfficialFileSystem(cwd?: string) {
             });
           }
 
-          truncate(length?: FileSystem.SizeInput) {
+          truncate(length?: number) {
             return Effect.map(
               nodeTruncate(this.fd, length ? Number(length) : undefined),
               () => {
@@ -360,11 +356,10 @@ export function makeOfficialFileSystem(cwd?: string) {
                   this.append ? undefined : Number(position)
                 ),
                 (bytesWritten) => {
-                  const sizeWritten = FileSystem.Size(bytesWritten);
                   if (!this.append) {
-                    this.position = position + sizeWritten;
+                    this.position = position + BigInt(bytesWritten);
                   }
-                  return sizeWritten;
+                  return bytesWritten;
                 }
               );
             });
@@ -413,10 +408,8 @@ export function makeOfficialFileSystem(cwd?: string) {
           }
         }
 
-        return (
-          fd: FileSystem.File.Descriptor,
-          append: boolean
-        ): FileSystem.File => new FileImpl(fd, append);
+        return (fd: number, append: boolean): FileSystem.File =>
+          new FileImpl(fd, append);
       })();
 
       // == makeTempFile
@@ -462,6 +455,41 @@ export function makeOfficialFileSystem(cwd?: string) {
               path,
             ]),
         });
+
+      const readDirectoryEntries: FileSystem.FileSystem["readDirectoryEntries"] =
+        (path) =>
+          Effect.tryPromise({
+            try: () =>
+              NFS.promises.readdir(resolve(path), { withFileTypes: true }),
+            catch: (err) =>
+              handleErrnoException("FileSystem", "readDirectoryEntries")(
+                err as any,
+                [path]
+              ),
+          }).pipe(
+            Effect.map((entries) =>
+              entries.map(
+                (entry): FileSystem.DirectoryEntry => ({
+                  name: entry.name,
+                  type: entry.isFile()
+                    ? "File"
+                    : entry.isDirectory()
+                      ? "Directory"
+                      : entry.isSymbolicLink()
+                        ? "SymbolicLink"
+                        : entry.isBlockDevice()
+                          ? "BlockDevice"
+                          : entry.isCharacterDevice()
+                            ? "CharacterDevice"
+                            : entry.isFIFO()
+                              ? "FIFO"
+                              : entry.isSocket()
+                                ? "Socket"
+                                : "Unknown",
+                })
+              )
+            )
+          );
 
       // == readFile
       const readFile = (path: string) =>
@@ -535,29 +563,31 @@ export function makeOfficialFileSystem(cwd?: string) {
         mtime: Option.fromNullishOr(stat.mtime),
         atime: Option.fromNullishOr(stat.atime),
         birthtime: Option.fromNullishOr(stat.birthtime),
-        dev: stat.dev,
-        rdev: Option.fromNullishOr(stat.rdev),
-        ino: Option.fromNullishOr(stat.ino),
+        dev: BigInt(stat.dev),
+        rdev: Option.fromNullishOr(stat.rdev).pipe(Option.map(BigInt)),
+        ino: Option.fromNullishOr(stat.ino).pipe(Option.map(BigInt)),
         mode: stat.mode,
-        nlink: Option.fromNullishOr(stat.nlink),
+        nlink: Option.fromNullishOr(stat.nlink).pipe(Option.map(BigInt)),
         uid: Option.fromNullishOr(stat.uid),
         gid: Option.fromNullishOr(stat.gid),
-        size: FileSystem.Size(stat.size),
+        size: ByteSize.bytes(stat.size),
         blksize:
           stat.blksize !== undefined
-            ? Option.some(FileSystem.Size(stat.blksize))
+            ? Option.some(ByteSize.bytes(stat.blksize))
             : Option.none(),
-        blocks: Option.fromNullishOr(stat.blocks),
+        blocks: Option.fromNullishOr(stat.blocks).pipe(Option.map(BigInt)),
       });
-      const stat = (() => {
+      const statFactory = (method: "stat" | "lstat") => {
         const nodeStat = effectify(
-          NFS.stat,
-          handleErrnoException("FileSystem", "stat"),
-          handleBadArgument("stat")
+          NFS[method],
+          handleErrnoException("FileSystem", method),
+          handleBadArgument(method)
         );
         return (path: string) =>
           Effect.mapEager(nodeStat(resolve(path)), makeFileInfo);
-      })();
+      };
+      const stat = statFactory("stat");
+      const lstat = statFactory("lstat");
 
       // == symlink
       const symlink = (() => {
@@ -577,11 +607,8 @@ export function makeOfficialFileSystem(cwd?: string) {
           handleErrnoException("FileSystem", "truncate"),
           handleBadArgument("truncate")
         );
-        return (path: string, length?: FileSystem.SizeInput) =>
-          nodeTruncate(
-            resolve(path),
-            length !== undefined ? Number(length) : undefined
-          );
+        return (path: string, length?: number) =>
+          nodeTruncate(resolve(path), length);
       })();
 
       // == utimes
@@ -790,6 +817,7 @@ export function makeOfficialFileSystem(cwd?: string) {
         chown,
         copy,
         copyFile,
+        lstat,
         link,
         makeDirectory,
         makeTempDirectory,
@@ -798,6 +826,7 @@ export function makeOfficialFileSystem(cwd?: string) {
         makeTempFileScoped,
         open,
         readDirectory,
+        readDirectoryEntries,
         readFile,
         readLink,
         realPath,

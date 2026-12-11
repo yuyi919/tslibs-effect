@@ -854,6 +854,6 @@ const null_ = /*#__PURE__*/ Effect.succeed(null);
 export { null_ as null };
 
 export const orUndef = Effect.orElseSucceed(constUndefined);
-export const orVoid = Effect.orElseSucceed<void>(constUndefined);
+export const orVoid = Effect.orElseSucceed<unknown, void>(constUndefined);
 export const orNull = Effect.orElseSucceed(constNull);
 export const orFalse = Effect.orElseSucceed(constFalse);

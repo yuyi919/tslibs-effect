@@ -24,7 +24,7 @@ This guide provides established conventions and layered patterns for migrating f
 | `new Promise(...)` | `Effect.callback` / `Effect.tryPromise` |
 | `setTimeout` | `Effect.sleep` |
 | `AbortController` | `Effect.interruptible`, `Fiber` |
-| Error type definitions | `Schema.TaggedErrorClass` (recommended) or `Data.TaggedError` |
+| Error type definitions | `Schema.TaggedError` (recommended) or `Data.TaggedError` |
 | Service key | `Context.Service` (`Context.Tag` removed) |
 | Synchronous, no DI | `Effect.sync(fn)` / `Effect.succeed(value)` |
 
@@ -49,7 +49,7 @@ class FileSystem extends Context.Service<
   FileSystem.Interface
 >()("FileSystem") {}
 
-class FileError extends Schema.TaggedErrorClass<FileError>()("FileError", {
+class FileError extends Schema.TaggedError<FileError>()("FileError", {
   message: Schema.String,
   cause: Schema.Defect()
 }) {}
@@ -103,7 +103,7 @@ Follow this order strictly. Do not skip steps.
 
 1. **Identify side effects**: Extract all `fetch`, `fs`, `db` I/O calls.
 2. **Define ServiceKey and Interface**: Create `Context.Service` for each category.
-3. **Define error types**: Create tagged errors (`Schema.TaggedErrorClass`) for fallible operations.
+3. **Define error types**: Create tagged errors (`Schema.TaggedError`) for fallible operations.
 4. **Implement service functions**: Wrap Promise with `Effect.tryPromise` or `Effect.callback`.
 5. **Write business logic**: Use services in `Effect.gen` via `yield*`.
 6. **Error handling**: Handle defined errors with `catchTag`/`catchAll`.

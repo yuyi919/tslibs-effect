@@ -3,7 +3,6 @@
 // import * as AST from "effect/SchemaAST";
 
 export * from "effect/Schema";
-export { TaggedErrorClass as TaggedError } from "effect/Schema";
 
 // /**
 //  * @category constructors

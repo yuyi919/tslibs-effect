@@ -1,1 +1,1 @@
-export * from "effect/unstable/persistence/KeyValueStore";
+export * from "effect/persistence/KeyValueStore";

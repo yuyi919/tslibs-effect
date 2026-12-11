@@ -5,7 +5,7 @@ import {
   Layer,
   Schedule,
 } from "@yuyi919/tslibs-effect/effect-next";
-import { SingleRunner, Singleton } from "effect/unstable/cluster";
+import { SingleRunner, Singleton } from "effect/cluster";
 import { IpAddress } from "../cluster/env.js";
 import { TickCron } from "./TickCron.js";
 
@@ -17,7 +17,7 @@ export const ProcessCrasher = Singleton.make(
     const ip = yield* IpAddress;
     yield* Effect.annotateLogsScoped({ ip });
 
-    const installedCrasher = yield* Config.boolean(
+    const installedCrasher = yield* Config.Boolean(
       "INSTALL_PROCESS_CRASHER"
     ).pipe(Config.withDefault(false));
     if (!installedCrasher) {

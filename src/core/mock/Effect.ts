@@ -623,7 +623,10 @@ export const makeProxyWithClass = (
     get(target: any, prop: any, receiver) {
       if (prop in target) {
         const value = Reflect.get(target, prop, receiver);
-        return isFn(value) ? value.bind(receiver) : value;
+        // v4 Context.Service's `[evaluate]` reads the context key via `this`.
+        // Binding to `receiver` (the Proxy) makes the lookup miss because the
+        // layer was built with the original class as key. Bind to `target`.
+        return isFn(value) ? value.bind(target) : value;
       }
       if (cache.has(prop)) {
         return cache.get(prop);

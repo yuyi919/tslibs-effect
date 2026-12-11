@@ -1,13 +1,13 @@
 import { unsafeCoerce } from "@yuyi919/shared-proto/Functions";
-// import type { PersistedRequest } from "effect/unstable/persistence/Persistence";
+// import type { PersistedRequest } from "effect/persistence/Persistence";
 import { isPrimitive, toString } from "@yuyi919/shared-proto/JsTypes";
 import * as effect from "effect";
 import { constTrue, dual, pipe } from "effect/Function";
 import { RequestPrototype } from "effect/Request";
 import * as Schema from "effect/Schema";
-import { Persistable } from "effect/unstable/persistence";
-import * as PersistedCache from "effect/unstable/persistence/PersistedCache";
-import * as Persistence from "effect/unstable/persistence/Persistence";
+import { Persistable } from "effect/persistence";
+import * as PersistedCache from "effect/persistence/PersistedCache";
+import * as Persistence from "effect/persistence/Persistence";
 import { memoize } from "es-toolkit";
 import type * as Context from "../context.js";
 import type * as Duration from "../duration.js";
@@ -452,7 +452,7 @@ const batchWithPersistence = <
                                 )
                               ).pipe(Eff.ignoreLogged);
                             },
-                            { discard: true }
+                            { discard: true, concurrency: 1 }
                           )
                         : Eff.forEach(
                             results,
@@ -466,10 +466,9 @@ const batchWithPersistence = <
                                 )
                               );
                             },
-                            { discard: true }
+                            { discard: true, concurrency: 1 }
                           )
-                    ),
-                    Eff.withConcurrency(1)
+                    )
                   );
                 })
               );
@@ -509,21 +508,25 @@ const batchWithPersistence = <
         Persistable.ErrorSchema<Request>
       >(requests)
       .pipe(
-        Eff.map((exits) =>
-          effect.Array.partition(exits, (result, i) => {
-            if (!result) return effect.Result.fail(requests[i]);
-            const r = effect.Exit.match(result, {
-              onFailure: () => effect.Result.fail(requests[i]),
-              onSuccess: (value) =>
-                effect.Result.succeed([
-                  requests[i],
-                  result as effect.Request.Result<Request>,
-                  value,
-                ] as const),
-            });
-            return r;
-          })
-        ),
+        Eff.map((exits) => {
+          const [satisfying, excluded] = effect.Array.partition(
+            exits,
+            (result, i) => {
+              if (!result) return effect.Result.fail(requests[i]);
+              const r = effect.Exit.match(result, {
+                onFailure: () => effect.Result.fail(requests[i]),
+                onSuccess: (value) =>
+                  effect.Result.succeed([
+                    requests[i],
+                    result as effect.Request.Result<Request>,
+                    value,
+                  ] as const),
+              });
+              return r;
+            }
+          );
+          return [excluded, satisfying] as const;
+        }),
         Eff.orElseSucceed(
           () =>
             [requests, []] as readonly [excluded: Request[], satisfying: any[]]

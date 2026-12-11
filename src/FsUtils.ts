@@ -43,7 +43,6 @@ const make = /*@__PURE__*/ Effect.gen(function* () {
     globFiles(pattern, options).pipe(
       Effect.flatMap((paths) =>
         Effect.forEach(paths, (path) => modifyFile(path, f), {
-          concurrency: "inherit",
           discard: true,
         })
       ),
@@ -89,7 +88,7 @@ const make = /*@__PURE__*/ Effect.gen(function* () {
               Effect.zipRight(fs.copyFile(path, dest))
             );
           },
-          { concurrency: "inherit", discard: true }
+          { discard: true }
         )
       ),
       Effect.withSpan("FsUtils.copyGlobCached", {

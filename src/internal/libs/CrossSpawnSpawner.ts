@@ -14,22 +14,26 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Predicate from "effect/Predicate";
+import * as Redacted from "effect/Redacted";
 import type * as Scope from "effect/Scope";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
-import * as ChildProcess from "effect/unstable/process/ChildProcess";
-import type { ChildProcessHandle } from "effect/unstable/process/ChildProcessSpawner";
+import * as ChildProcess from "effect/process/ChildProcess";
+import type { ChildProcessHandle } from "effect/process/ChildProcessSpawner";
 import {
   ChildProcessSpawner,
   ExitCode,
   makeHandle,
   make as makeSpawner,
   ProcessId,
-} from "effect/unstable/process/ChildProcessSpawner";
+} from "effect/process/ChildProcessSpawner";
 import { errnoExceptionToTag } from "./FileSystem/internal/utils.js";
 
 const toError = (err: unknown): Error =>
   err instanceof globalThis.Error ? err : new globalThis.Error(String(err));
+
+const unwrap = (value: string | Redacted.Redacted<string>): string =>
+  Redacted.isRedacted(value) ? Redacted.value(value) : value;
 
 const flatten = (command: ChildProcess.Command) => {
   const commands: Array<ChildProcess.StandardCommand> = [];
@@ -93,16 +97,30 @@ export const make = Effect.gen(function* () {
     return path.resolve(opts.cwd);
   });
 
-  const env = (opts: ChildProcess.CommandOptions) =>
-    opts.extendEnv ? { ...globalThis.process.env, ...opts.env } : opts.env;
+  const env = (
+    opts: ChildProcess.CommandOptions
+  ): NodeJS.ProcessEnv | undefined => {
+    const merged = opts.extendEnv
+      ? { ...globalThis.process.env, ...opts.env }
+      : opts.env;
+    if (!merged) return merged;
+    return Object.fromEntries(
+      Object.entries(merged).map(([key, value]) => [
+        key,
+        value === undefined ? undefined : unwrap(value),
+      ])
+    );
+  };
 
   const input = (
     x: ChildProcess.CommandInput | undefined
-  ): NodeChildProcess.IOType | undefined => (Stream.isStream(x) ? "pipe" : x);
+  ): NodeChildProcess.IOType | undefined =>
+    Stream.isStream(x) ? "pipe" : (x as NodeChildProcess.IOType | undefined);
 
   const output = (
     x: ChildProcess.CommandOutput | undefined
-  ): NodeChildProcess.IOType | undefined => (Sink.isSink(x) ? "pipe" : x);
+  ): NodeChildProcess.IOType | undefined =>
+    Sink.isSink(x) ? "pipe" : (x as NodeChildProcess.IOType | undefined);
 
   const stdin = (
     opts: ChildProcess.CommandOptions
@@ -113,7 +131,8 @@ export const make = Effect.gen(function* () {
       endOnDone: true,
     };
     if (Predicate.isUndefined(opts.stdin)) return cfg;
-    if (typeof opts.stdin === "string") return { ...cfg, stream: opts.stdin };
+    if (typeof opts.stdin === "string" || typeof opts.stdin === "number")
+      return { ...cfg, stream: opts.stdin };
     if (Stream.isStream(opts.stdin)) return { ...cfg, stream: opts.stdin };
     return {
       stream: opts.stdin.stream,
@@ -128,7 +147,8 @@ export const make = Effect.gen(function* () {
   ): ChildProcess.StdoutConfig => {
     const cfg = opts[key];
     if (Predicate.isUndefined(cfg)) return { stream: "pipe" };
-    if (typeof cfg === "string") return { stream: cfg };
+    if (typeof cfg === "string" || typeof cfg === "number")
+      return { stream: cfg };
     if (Sink.isSink(cfg)) return { stream: cfg };
     return { stream: cfg.stream };
   };
@@ -191,6 +211,11 @@ export const make = Effect.gen(function* () {
     >();
 
     for (const x of extra) {
+      if (typeof x.config === "number") {
+        ins.set(x.fd, Sink.drain);
+        outs.set(x.fd, Stream.empty);
+        continue;
+      }
       const node = proc.stdio[x.fd];
       switch (x.config.type) {
         case "input": {
@@ -308,7 +333,7 @@ export const make = Effect.gen(function* () {
         Deferred.makeUnsafe<
           readonly [code: number | null, signal: NodeJS.Signals | null]
         >();
-      const proc = launch(command.command, command.args, {
+      const proc = launch(command.command, command.args.map(unwrap), {
         ...opts,
         signal: opts.signal
           ? AbortSignal.any([opts.signal, abortSignal])
@@ -395,7 +420,7 @@ export const make = Effect.gen(function* () {
         signal: NodeJS.Signals
       ) => Effect.Effect<A, E, R>
     ) => {
-      const signal = opts?.killSignal ?? "SIGTERM";
+      const signal = (opts?.killSignal ?? "SIGTERM") as NodeJS.Signals;
       if (Predicate.isUndefined(opts?.forceKillAfter))
         return f(command, proc, signal);
       return Effect.timeoutOrElse(f(command, proc, signal), {
@@ -463,7 +488,7 @@ export const make = Effect.gen(function* () {
               Effect.catch(killGroup(command, proc, s), () =>
                 killOne(command, proc, s)
               );
-            const sig = command.options.killSignal ?? "SIGTERM";
+            const sig = (command.options.killSignal ?? "SIGTERM") as NodeJS.Signals;
             const attempt = send(sig).pipe(
               Effect.andThen(Deferred.await(signal)),
               Effect.asVoid
@@ -494,6 +519,21 @@ export const make = Effect.gen(function* () {
           getInputFd: fd.getInputFd,
           getOutputFd: fd.getOutputFd,
           isRunning: Effect.map(Deferred.isDone(signal), (done) => !done),
+          exitStatus: Effect.flatMap(
+            Deferred.await(signal),
+            ([code, sig]): Effect.Effect<
+              import("effect/process/ChildProcessSpawner").ExitStatus
+            > =>
+              Predicate.isNotNull(code)
+                ? Effect.succeed({
+                    _tag: "Exited",
+                    code: ExitCode(code),
+                  })
+                : Effect.succeed({
+                    _tag: "Signaled",
+                    signal: sig as ChildProcess.Signal,
+                  })
+          ),
           exitCode: Effect.flatMap(Deferred.await(signal), ([code, signal]) => {
             if (Predicate.isNotNull(code))
               return Effect.succeed(ExitCode(code));
@@ -508,7 +548,7 @@ export const make = Effect.gen(function* () {
             );
           }),
           kill: (opts?: ChildProcess.KillOptions) => {
-            const sig = opts?.killSignal ?? "SIGTERM";
+            const sig = (opts?.killSignal ?? "SIGTERM") as NodeJS.Signals;
             const send = (s: NodeJS.Signals) =>
               Effect.catch(killGroup(command, proc, s), () =>
                 killOne(command, proc, s)

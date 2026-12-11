@@ -8,8 +8,8 @@ import {
   FetchHttpClient,
   HttpClient,
   HttpClientResponse,
-} from "effect/unstable/http";
-import { KeyValueStore, Persistence } from "effect/unstable/persistence";
+} from "effect/http";
+import { KeyValueStore, Persistence } from "effect/persistence";
 import { isString, pascalCase } from "es-toolkit";
 import * as Eff from "../src/effect-next.js";
 // import { IconifyJSON } from "@iconify/types";

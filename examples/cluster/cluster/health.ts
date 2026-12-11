@@ -1,6 +1,6 @@
 import { BunHttpServer } from "@effect/platform-bun";
 import { Layer } from "effect";
-import { HttpRouter, HttpServerResponse } from "effect/unstable/http";
+import { HttpRouter, HttpServerResponse } from "effect/http";
 
 // Define the router with a single route for the root URL
 const router = HttpRouter.layer.pipe(

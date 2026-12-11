@@ -5,7 +5,7 @@ import {
   Logger,
   Option,
 } from "@yuyi919/tslibs-effect/effect-next";
-import { RunnerAddress, SingleRunner } from "effect/unstable/cluster";
+import { RunnerAddress, SingleRunner } from "effect/cluster";
 import { IpAddress, ipLayer, Port, portLayer } from "./cluster/env.js";
 import { HealthServerLive } from "./cluster/health.js";
 import { ClusterRunnerSocket, PlatformRuntime } from "./cluster/runtime.js";

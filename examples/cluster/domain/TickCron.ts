@@ -1,5 +1,5 @@
 import { Cron, Effect, Either } from "@yuyi919/tslibs-effect/effect-next";
-import { ClusterCron } from "effect/unstable/cluster";
+import { ClusterCron } from "effect/cluster";
 
 export const TickCron = ClusterCron.make({
   name: "TickCron",

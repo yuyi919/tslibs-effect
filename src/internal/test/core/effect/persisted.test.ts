@@ -1,6 +1,6 @@
 import { describe, expect } from "bun:test";
 import { Effect } from "effect";
-import { Persistence } from "effect/unstable/persistence";
+import { Persistence } from "effect/persistence";
 import { it } from "../../../../BunTester.js";
 import {
   persisted,

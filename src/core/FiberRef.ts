@@ -1,6 +1,5 @@
 export * from "effect/References";
 export {
-  CurrentConcurrency as currentConcurrency,
   CurrentLogAnnotations as currentLogAnnotations,
   CurrentLoggers as currentLoggers,
   CurrentLogLevel as currentLogLevel,

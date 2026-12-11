@@ -161,10 +161,10 @@ export class TaggedBrandContextHelper<P extends string, Self, Shape> {
     this: Shape extends Redacted.Redacted<string> ? this : never,
     name: string
   ): Layer.LayerWithHelper<Self, Config.ConfigError, never> {
-    return Config.redacted(name).pipe(
-      Effect.map((value) => this.from(value as any)),
-      (eff) => Layer.effect(this.tag, eff).pipe(Layer.withHelper)
+    const eff = Effect.map(Config.Redacted(name), (value) =>
+      this.from(value as any)
     );
+    return Layer.effect(this.tag, eff).pipe(Layer.withHelper);
   }
 
   fromEffect<V extends Shape, E, R>(
@@ -218,7 +218,7 @@ export class TaggedBrandContextHelper<P extends string, Self, Shape> {
     const eff = (
       Config.isConfig(name)
         ? name
-        : (Config.string(name) as Config.Config<Shape>)
+        : (Config.String(name) as Config.Config<Shape>)
     ).pipe(Effect.map((val) => this.from(map ? map(val) : (val as Shape))));
     return Layer.effect(this.tag, eff).pipe(Layer.withHelper);
   }
