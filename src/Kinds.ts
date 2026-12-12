@@ -101,8 +101,7 @@ export * as Random from "effect/Random";
 export type Random = typeof import("effect/Random").Random["Service"];
 
 export * as RateLimiter from "effect/persistence/RateLimiter";
-export type RateLimiter =
-  import("effect/persistence/RateLimiter").RateLimiter;
+export type RateLimiter = import("effect/persistence/RateLimiter").RateLimiter;
 
 export * as Pool from "effect/Pool";
 export type Pool<A, E = never> = import("effect/Pool").Pool<A, E>;

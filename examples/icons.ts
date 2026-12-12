@@ -2,13 +2,9 @@ import { runMain } from "@effect/platform-bun/BunRuntime";
 import { isObj } from "@yuyi919/shared-proto/JsTypes";
 import { Exit, Layer, pipe, Schema } from "effect";
 import { FileSystem } from "effect/FileSystem";
-import {} from "effect/Predicate";
 // import { runMain } from "@effect/platform-node/NodeRuntime";
-import {
-  FetchHttpClient,
-  HttpClient,
-  HttpClientResponse,
-} from "effect/http";
+import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http";
+import {} from "effect/Predicate";
 import { KeyValueStore, Persistence } from "effect/persistence";
 import { isString, pascalCase } from "es-toolkit";
 import * as Eff from "../src/effect-next.js";

@@ -43,7 +43,7 @@ jobs:
           bun-version: latest
 
       - name: Run Biome Check
-        run: pnpm run check
+        run: pnpm exec biome check .
 
       - name: Run Tests
         run: pnpm run test
