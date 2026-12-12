@@ -7,13 +7,10 @@ import * as Effect from "./Effect.js";
  * @since 1.0.0
  * @category errors
  */
-export class GlobError extends Schema.TaggedError<GlobError>()(
-  "GlobError",
-  {
-    pattern: Schema.Union([Schema.String, Schema.Array(Schema.String)]),
-    cause: Schema.Unknown,
-  }
-) {}
+export class GlobError extends Schema.TaggedError<GlobError>()("GlobError", {
+  pattern: Schema.Union([Schema.String, Schema.Array(Schema.String)]),
+  cause: Schema.Unknown,
+}) {}
 
 export declare namespace Glob {
   export type GlobOptionsWithFileTypesFalse =

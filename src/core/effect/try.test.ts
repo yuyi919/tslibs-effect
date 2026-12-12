@@ -10,7 +10,9 @@ it.gen("tryEvaluate(Promise.reject)", function* () {
   expect(result.message).toBe(
     "An unknown error occurred in *tryEvaluate*\ntest"
   );
-  expect(result).toMatchInlineSnapshot(`[UnknownError: An unknown error occurred in *tryEvaluate*
+  expect(
+    result
+  ).toMatchInlineSnapshot(`[UnknownError: An unknown error occurred in *tryEvaluate*
 test]`);
 });
 

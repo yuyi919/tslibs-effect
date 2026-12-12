@@ -14,10 +14,6 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Predicate from "effect/Predicate";
-import * as Redacted from "effect/Redacted";
-import type * as Scope from "effect/Scope";
-import * as Sink from "effect/Sink";
-import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import type { ChildProcessHandle } from "effect/process/ChildProcessSpawner";
 import {
@@ -27,6 +23,10 @@ import {
   make as makeSpawner,
   ProcessId,
 } from "effect/process/ChildProcessSpawner";
+import * as Redacted from "effect/Redacted";
+import type * as Scope from "effect/Scope";
+import * as Sink from "effect/Sink";
+import * as Stream from "effect/Stream";
 import { errnoExceptionToTag } from "./FileSystem/internal/utils.js";
 
 const toError = (err: unknown): Error =>
@@ -488,7 +488,8 @@ export const make = Effect.gen(function* () {
               Effect.catch(killGroup(command, proc, s), () =>
                 killOne(command, proc, s)
               );
-            const sig = (command.options.killSignal ?? "SIGTERM") as NodeJS.Signals;
+            const sig = (command.options.killSignal ??
+              "SIGTERM") as NodeJS.Signals;
             const attempt = send(sig).pipe(
               Effect.andThen(Deferred.await(signal)),
               Effect.asVoid
