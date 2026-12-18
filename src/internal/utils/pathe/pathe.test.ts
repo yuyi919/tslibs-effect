@@ -126,6 +126,7 @@ runTest("dirname", dirname, {
   "C:.\\temp\\": "C:.",
   "C:.\\temp\\bar\\": "C:./temp",
   "C:\\temp\\myfile.html": "C:/temp",
+  "C:": ".",
   "\\temp\\myfile.html": "/temp",
   ".\\myfile.html": ".",
 });

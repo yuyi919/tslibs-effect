@@ -30,7 +30,7 @@ export const makePath = /**#__PURE__**/ lazy(() =>
       setCwd,
       unsetCwd,
       basename: p.basename,
-      dirname: (path: string) => p.normalize(dirname(path)),
+      dirname: p.dirname,
       extname: p.extname,
       format: p.format,
       isAbsolute: p.isAbsolute,

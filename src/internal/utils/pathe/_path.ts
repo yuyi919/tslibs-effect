@@ -262,24 +262,87 @@ export const relative: typeof path.relative = function (from, to) {
   return [..._from.map(() => ".."), ..._to].join("/");
 };
 
-export const dirname: typeof path.dirname = function (p) {
-  const segments = normalizeWindowsPath(p)
-    .replace(/\/+$/, "")
-    .split("/")
-    .slice(0, -1);
-  if (segments.length === 1 && _DRIVE_LETTER_RE.test(segments[0] as string)) {
-    segments[0] += "/";
+const CHAR_FORWARD_SLASH = 47; // '/'
+const CHAR_BACKWARD_SLASH = 92; // '\'
+const CHAR_COLON = 58; // ':'
+
+function isSlash(code: number): boolean {
+  return code === CHAR_FORWARD_SLASH || code === CHAR_BACKWARD_SLASH;
+}
+
+function isAsciiLetter(code: number): boolean {
+  const lower = code | 32;
+  return lower >= 97 && lower <= 122; // 'a' - 'z'
+}
+
+function toForwardSlashes(
+  str: string,
+  end: number,
+  firstBackslash: number,
+): string {
+  let result = str.slice(0, firstBackslash) + "/";
+  let last = firstBackslash + 1;
+
+  for (let i = last; i < end; i++) {
+    if (str.charCodeAt(i) === CHAR_BACKWARD_SLASH) {
+      result += str.slice(last, i) + "/";
+      last = i + 1;
+    }
   }
-  return segments.join("/") || (isAbsolute(p) ? "/" : ".");
+
+  return last < end ? result + str.slice(last, end) : result;
+}
+
+// 优化版的path.dirname
+export const dirname: typeof path.dirname = function (p) {
+  let end = p.length;
+
+  // 去掉末尾连续的 '/' 或 '\'
+  while (end > 0 && isSlash(p.charCodeAt(end - 1))) {
+    end--;
+  }
+
+  if (end === 0) {
+    return isAbsolute(p) ? "/" : ".";
+  }
+
+  // 从 end - 2 开始向前找最后一个分隔符（end - 1 已确认不是分隔符）
+  let slashIndex = end - 2;
+  while (slashIndex >= 0 && !isSlash(p.charCodeAt(slashIndex))) {
+    slashIndex--;
+  }
+
+  if (slashIndex <= 0) {
+    return isAbsolute(p) ? "/" : ".";
+  }
+
+  // 处理 Windows 盘符根目录，例如 "C:/foo" 或 "C:\foo" -> "C:/"
+  if (
+    slashIndex === 2 &&
+    p.charCodeAt(1) === CHAR_COLON &&
+    isAsciiLetter(p.charCodeAt(0))
+  ) {
+    return p.charCodeAt(2) === CHAR_FORWARD_SLASH
+      ? p.slice(0, 3)
+      : p.slice(0, 2) + "/";
+  }
+
+  // 快路径：前缀里没有 '\' 时直接 slice，跳过替换逻辑
+  const firstBackslash = p.indexOf("\\");
+  if (firstBackslash === -1 || firstBackslash >= slashIndex) {
+    return p.slice(0, slashIndex);
+  }
+
+  return toForwardSlashes(p, slashIndex, firstBackslash);
 };
 
 export const format: typeof path.format = function (p) {
   const ext = p.ext ? (p.ext.startsWith(".") ? p.ext : `.${p.ext}`) : "";
   const segments = [p.root, p.dir, p.base ?? (p.name ?? "") + ext].filter(
-    Boolean
+    Boolean,
   ) as string[];
   return normalizeWindowsPath(
-    p.root ? resolve(...segments) : segments.join("/")
+    p.root ? resolve(...segments) : segments.join("/"),
   );
 };
 
@@ -331,7 +394,7 @@ export const parse: typeof path.parse = function (p) {
  */
 export const matchesGlob = (
   path: string,
-  pattern: string | string[]
+  pattern: string | string[],
 ): boolean => {
   return matchGlob(pattern, normalize(path));
 };
