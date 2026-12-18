@@ -1,6 +1,7 @@
 import { unsafeCoerce } from "@yuyi919/shared-proto/Functions";
 import { isFn } from "@yuyi919/shared-proto/JsTypes";
 import * as Effect from "effect/Effect";
+import { flow, pipe } from "effect/Function";
 import * as O from "effect/Option";
 import * as Context from "../../Context.js";
 import type * as t from "../../Types.js";
