@@ -278,7 +278,7 @@ function isAsciiLetter(code: number): boolean {
 function toForwardSlashes(
   str: string,
   end: number,
-  firstBackslash: number,
+  firstBackslash: number
 ): string {
   let result = str.slice(0, firstBackslash) + "/";
   let last = firstBackslash + 1;
@@ -339,10 +339,10 @@ export const dirname: typeof path.dirname = function (p) {
 export const format: typeof path.format = function (p) {
   const ext = p.ext ? (p.ext.startsWith(".") ? p.ext : `.${p.ext}`) : "";
   const segments = [p.root, p.dir, p.base ?? (p.name ?? "") + ext].filter(
-    Boolean,
+    Boolean
   ) as string[];
   return normalizeWindowsPath(
-    p.root ? resolve(...segments) : segments.join("/"),
+    p.root ? resolve(...segments) : segments.join("/")
   );
 };
 
@@ -394,7 +394,7 @@ export const parse: typeof path.parse = function (p) {
  */
 export const matchesGlob = (
   path: string,
-  pattern: string | string[],
+  pattern: string | string[]
 ): boolean => {
   return matchGlob(pattern, normalize(path));
 };
