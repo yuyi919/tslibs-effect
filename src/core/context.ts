@@ -1,4 +1,5 @@
 import * as Context from "effect/Context";
+import type { Concurrency } from "effect/Types";
 
 export * from "effect/Context";
 
@@ -54,3 +55,15 @@ export type { Context as t } from "effect/Context";
 export * from "effect/Context";
 
 export * from "./TaggedBrandContext.js";
+
+/**
+ * @deprecated v4已废弃api，请直接显式声明并发或自己接一个ContextReference
+ */
+export const CurrentConcurrency = Context.Reference(
+  "@yuyi919/tslibs-effect/polyfill/CurrentConcurrency",
+  {
+    defaultValue(): Concurrency {
+      return "unbounded";
+    },
+  }
+);

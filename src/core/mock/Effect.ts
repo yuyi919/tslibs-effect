@@ -11,6 +11,7 @@ import type {
   NoExcessProperties,
 } from "effect/Types";
 import { deepAssignUnsafe } from "../_helper.js";
+import { CurrentConcurrency } from "../context.js";
 import { from } from "../effect.js";
 import * as LayerX from "../layer.js";
 
@@ -675,3 +676,30 @@ export const makeProxyWithClass = (
     },
   });
 };
+
+/**
+ *
+ * @deprecated v4已废弃api，请直接显式声明并发或自己接一个ContextReference
+ * @param arg
+ * @returns
+ */
+export function withConcurrency(
+  arg: "unbounded" | number
+): <A extends core.Effect<any, any, any>>(a: A) => A {
+  return (a) =>
+    core.provideService<any, any, any, any, any>(
+      a,
+      CurrentConcurrency,
+      arg
+    ) as any;
+}
+
+/**
+ *
+ * @deprecated v4已废弃api，最好直接显式声明并发或自己接一个ContextReference
+ * @param arg
+ * @returns
+ */
+export function currentConcurrency() {
+  return core.service(CurrentConcurrency);
+}
